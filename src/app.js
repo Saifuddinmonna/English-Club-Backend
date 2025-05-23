@@ -10,6 +10,7 @@ const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const courseRoutes = require('./routes/courses');
 const fileRoutes = require('./routes/files');
+const profileRoutes = require('./routes/profiles');
 
 const app = express();
 
@@ -32,6 +33,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/courses', courseRoutes);
 app.use('/api/files', fileRoutes);
+app.use('/api/profiles', profileRoutes);
 
 // Error handling middleware
 app.use(handleError);
