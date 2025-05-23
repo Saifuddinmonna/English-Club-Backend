@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const morgan = require('morgan');
+const fileUpload = require('express-fileupload');
 const { handleError } = require('./utils/errorHandler');
 require('dotenv').config();
 
@@ -16,6 +17,12 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(morgan('dev'));
+app.use(fileUpload({
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  abortOnLimit: true,
+  responseOnLimit: 'File size limit has been reached',
+  createParentPath: true
+}));
 
 // Serve static files from uploads directory
 app.use('/uploads', express.static('uploads'));
