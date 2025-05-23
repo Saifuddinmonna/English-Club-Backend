@@ -1,0 +1,15 @@
+# Node.js
+node_modules/
+.env
+
+# OS-specific files
+.DS_Store
+Thumbs.db
+
+# Build output
+dist/
+build/
+
+# IDE configs
+.vscode/
+.idea/
