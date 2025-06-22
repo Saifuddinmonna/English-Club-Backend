@@ -1,5 +1,6 @@
 # Node.js
 node_modules/
+src/node_modules/
 .env
 
 # OS-specific files
@@ -13,3 +14,6 @@ build/
 # IDE configs
 .vscode/
 .idea/
+
+# Vercel
+.vercel
