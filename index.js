@@ -17,6 +17,8 @@ import successStoryRoutes from './routes/successStoryRoutes.js';
 import studentProfileRoutes from './routes/studentProfileRoutes.js';
 import teacherProfileRoutes from './routes/teacherProfileRoutes.js';
 import guardianProfileRoutes from './routes/guardianProfileRoutes.js';
+import quizRoutes from './routes/quizRoutes.js';
+import submissionRoutes from './routes/submissionRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -71,6 +73,8 @@ app.use('/api/v1/stories', successStoryRoutes);
 app.use('/api/v1/student-profiles', studentProfileRoutes);
 app.use('/api/v1/teacher-profiles', teacherProfileRoutes);
 app.use('/api/v1/guardian-profiles', guardianProfileRoutes);
+app.use('/api/v1/quizzes', quizRoutes);
+app.use('/api/v1/submissions', submissionRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
@@ -106,6 +110,8 @@ app.listen(PORT, () => {
   console.log('StudentProfile API endpoint: /api/v1/student-profiles');
   console.log('TeacherProfile API endpoint: /api/v1/teacher-profiles');
   console.log('GuardianProfile API endpoint: /api/v1/guardian-profiles');
+  console.log('Quiz API endpoint: /api/v1/quizzes');
+  console.log('Submission API endpoint: /api/v1/submissions');
 });
 
 export default app; 
