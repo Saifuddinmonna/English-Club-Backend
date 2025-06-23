@@ -13,6 +13,10 @@ import commentRoutes from './routes/commentRoutes.js';
 import courseRoutes from './routes/courseRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import contentRoutes from './routes/contentRoutes.js';
+import successStoryRoutes from './routes/successStoryRoutes.js';
+import studentProfileRoutes from './routes/studentProfileRoutes.js';
+import teacherProfileRoutes from './routes/teacherProfileRoutes.js';
+import guardianProfileRoutes from './routes/guardianProfileRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -63,6 +67,10 @@ app.use('/api/comments', commentRoutes);
 app.use('/api/courses', courseRoutes);
 app.use('/api/v1/uploads', uploadRoutes);
 app.use('/api/v1/content', contentRoutes);
+app.use('/api/v1/stories', successStoryRoutes);
+app.use('/api/v1/student-profiles', studentProfileRoutes);
+app.use('/api/v1/teacher-profiles', teacherProfileRoutes);
+app.use('/api/v1/guardian-profiles', guardianProfileRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
@@ -94,6 +102,10 @@ app.listen(PORT, () => {
   console.log(`💬 Comments API: http://localhost:${PORT}/api/comments`);
   console.log(`🎓 Courses API: http://localhost:${PORT}/api/courses`);
   console.log('Content API endpoint: /api/v1/content');
+  console.log('SuccessStory API endpoint: /api/v1/stories');
+  console.log('StudentProfile API endpoint: /api/v1/student-profiles');
+  console.log('TeacherProfile API endpoint: /api/v1/teacher-profiles');
+  console.log('GuardianProfile API endpoint: /api/v1/guardian-profiles');
 });
 
 export default app; 
