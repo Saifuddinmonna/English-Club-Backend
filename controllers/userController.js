@@ -2,6 +2,7 @@ import User from '../models/User.js';
 import StudentProfile from '../models/StudentProfile.js';
 import TeacherProfile from '../models/TeacherProfile.js';
 import GuardianProfile from '../models/GuardianProfile.js';
+import { cloudinary } from '../config/cloudinary.js';
 
 // Get all users with pagination and filtering
 export const getUsers = async (req, res) => {
@@ -291,5 +292,131 @@ export const deleteUser = async (req, res) => {
       error: 'Failed to delete user',
       message: error.message
     });
+  }
+};
+
+// Approve user role
+export const approveUserRole = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.userId);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    user.status = 'active';
+    if (req.body.role) user.role = req.body.role;
+    await user.save();
+    res.json({ success: true, message: 'User approved.', data: user });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to approve user', error: error.message });
+  }
+};
+
+// Update user role
+export const updateUserRole = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.userId);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    user.role = req.body.role;
+    await user.save();
+    res.json({ success: true, message: 'User role updated.', data: user });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to update user role', error: error.message });
+  }
+};
+
+// Suspend user
+export const suspendUser = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.userId);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    user.status = 'suspended';
+    await user.save();
+    res.json({ success: true, message: 'User suspended.', data: user });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to suspend user', error: error.message });
+  }
+};
+
+// Reactivate user
+export const reactivateUser = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.userId);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    user.status = 'active';
+    await user.save();
+    res.json({ success: true, message: 'User reactivated.', data: user });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to reactivate user', error: error.message });
+  }
+};
+
+// Get my profile
+export const getMyProfile = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('-__v');
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    let populatedUser = user.toObject();
+    if (user.profileId && user.role) {
+      let profileModel;
+      switch (user.role) {
+        case 'student': profileModel = StudentProfile; break;
+        case 'teacher': profileModel = TeacherProfile; break;
+        case 'guardian': profileModel = GuardianProfile; break;
+      }
+      if (profileModel) {
+        const profile = await profileModel.findById(user.profileId);
+        populatedUser.profile = profile;
+      }
+    }
+    res.json({ success: true, data: populatedUser });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to fetch profile', error: error.message });
+  }
+};
+
+// Update my profile
+export const updateMyProfile = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    const { name, phone, profileData } = req.body;
+    if (name) user.name = name;
+    if (phone) user.phone = phone;
+    await user.save();
+    if (profileData && user.profileId) {
+      let profileModel;
+      switch (user.role) {
+        case 'student': profileModel = StudentProfile; break;
+        case 'teacher': profileModel = TeacherProfile; break;
+        case 'guardian': profileModel = GuardianProfile; break;
+      }
+      if (profileModel) {
+        await profileModel.findByIdAndUpdate(user.profileId, profileData);
+      }
+    }
+    res.json({ success: true, message: 'Profile updated.', data: user });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to update profile', error: error.message });
+  }
+};
+
+// Update profile picture (Cloudinary/file/URL)
+export const updateProfilePicture = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    // Remove previous image from Cloudinary if needed
+    if (user.profilePicture && user.profilePicture.includes('cloudinary.com')) {
+      const parts = user.profilePicture.split('/');
+      const publicId = parts[parts.length - 1].split('.')[0];
+      await cloudinary.uploader.destroy(`english_learning_platform/${publicId}`);
+    }
+    if (req.file) {
+      user.profilePicture = req.file.path;
+    } else if (req.body.profilePictureUrl) {
+      user.profilePicture = req.body.profilePictureUrl;
+    }
+    await user.save();
+    res.json({ success: true, message: 'Profile picture updated.', data: user });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to update profile picture', error: error.message });
   }
 }; 

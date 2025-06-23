@@ -12,6 +12,7 @@ import userRoutes from './routes/userRoutes.js';
 import commentRoutes from './routes/commentRoutes.js';
 import courseRoutes from './routes/courseRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
+import contentRoutes from './routes/contentRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -61,6 +62,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/courses', courseRoutes);
 app.use('/api/v1/uploads', uploadRoutes);
+app.use('/api/v1/content', contentRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
@@ -91,6 +93,7 @@ app.listen(PORT, () => {
   console.log(`👥 Users API: http://localhost:${PORT}/api/users`);
   console.log(`💬 Comments API: http://localhost:${PORT}/api/comments`);
   console.log(`🎓 Courses API: http://localhost:${PORT}/api/courses`);
+  console.log('Content API endpoint: /api/v1/content');
 });
 
 export default app; 
