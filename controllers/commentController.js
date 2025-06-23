@@ -1,212 +1,131 @@
 import Comment from '../models/Comment.js';
+import Content from '../models/Content.js';
 
-// Get all comments for a specific content with nested replies
-export const getCommentsByContent = async (req, res) => {
+// Get comments for a content (paginated)
+export const getCommentsForContent = async (req, res) => {
   try {
-    const { contentId } = req.params;
-    
-    // Fetch all comments for the content
-    const comments = await Comment.find({ contentId, status: 'approved' })
-      .populate('author', 'name profilePicture')
-      .sort({ createdAt: 'asc' });
-      
-    // Build nested structure
-    const commentMap = {};
-    const nestedComments = [];
-    
-    comments.forEach(comment => {
-      commentMap[comment._id] = comment.toObject();
-      commentMap[comment._id].replies = [];
-    });
-    
-    comments.forEach(comment => {
-      if (comment.parentComment) {
-        if (commentMap[comment.parentComment]) {
-          commentMap[comment.parentComment].replies.push(commentMap[comment._id]);
-        }
-      } else {
-        nestedComments.push(commentMap[comment._id]);
-      }
-    });
-    
-    res.json({
-      success: true,
-      data: nestedComments
-    });
+    const { contentId } = req.query;
+    const { page = 1, limit = 10 } = req.query;
+    if (!contentId) return res.status(400).json({ message: 'contentId is required.' });
+    const filter = { contentId, parentComment: null, status: 'approved' };
+    const comments = await Comment.find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(Number(limit));
+    const total = await Comment.countDocuments(filter);
+    res.json({ success: true, data: comments, total });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch comments',
-      message: error.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to fetch comments', error: error.message });
   }
 };
 
-// Create a new comment or reply
+// Create a new comment
 export const createComment = async (req, res) => {
   try {
-    const { contentId, commentBody, parentComment } = req.body;
-    
-    // Assuming you have authenticated user's ID in req.user.id
-    // const authorId = req.user.id;
-    const authorId = "60c72b2f9b1d8c001f8e4c7a"; // Placeholder
-    
-    if (!contentId || !commentBody) {
-      return res.status(400).json({
-        success: false,
-        error: 'Content ID and comment body are required'
-      });
-    }
-
+    const { contentId, commentBody } = req.body;
+    if (!contentId || !commentBody) return res.status(400).json({ message: 'contentId and commentBody are required.' });
     const comment = new Comment({
       contentId,
-      author: authorId,
-      commentBody,
-      parentComment: parentComment || null
+      author: req.user._id,
+      commentBody
     });
-    
     await comment.save();
-    
-    res.status(201).json({
-      success: true,
-      data: comment
-    });
+    // Optionally increment commentCount in Content
+    await Content.findByIdAndUpdate(contentId, { $inc: { commentCount: 1 } });
+    res.status(201).json({ success: true, data: comment });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to create comment',
-      message: error.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to create comment', error: error.message });
   }
 };
 
-// Like or unlike a comment
-export const toggleLike = async (req, res) => {
+// Reply to a comment
+export const replyToComment = async (req, res) => {
   try {
     const { commentId } = req.params;
-    
-    // Assuming you have authenticated user's ID in req.user.id
-    // const userId = req.user.id;
-    const userId = "60c72b2f9b1d8c001f8e4c7a"; // Placeholder
-
-    const comment = await Comment.findById(commentId);
-
-    if (!comment) {
-      return res.status(404).json({
-        success: false,
-        error: 'Comment not found'
-      });
-    }
-
-    const index = comment.likes.indexOf(userId);
-
-    if (index === -1) {
-      // Like the comment
-      comment.likes.push(userId);
-    } else {
-      // Unlike the comment
-      comment.likes.splice(index, 1);
-    }
-    
-    comment.likeCount = comment.likes.length;
-    await comment.save();
-
-    res.json({
-      success: true,
-      data: comment,
-      message: index === -1 ? 'Comment liked' : 'Comment unliked'
+    const { commentBody } = req.body;
+    const parent = await Comment.findById(commentId);
+    if (!parent) return res.status(404).json({ message: 'Parent comment not found.' });
+    const reply = new Comment({
+      contentId: parent.contentId,
+      author: req.user._id,
+      commentBody,
+      parentComment: commentId
     });
+    await reply.save();
+    res.status(201).json({ success: true, data: reply });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to update like status',
-      message: error.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to reply to comment', error: error.message });
   }
 };
 
-// Update a comment
+// Toggle like on a comment
+export const toggleLikeOnComment = async (req, res) => {
+  try {
+    const { commentId } = req.params;
+    const userId = req.user._id;
+    const comment = await Comment.findById(commentId);
+    if (!comment) return res.status(404).json({ message: 'Comment not found.' });
+    const liked = comment.likes.includes(userId);
+    if (liked) {
+      comment.likes.pull(userId);
+      comment.likeCount = Math.max(0, comment.likeCount - 1);
+    } else {
+      comment.likes.push(userId);
+      comment.likeCount += 1;
+    }
+    await comment.save();
+    res.json({ success: true, data: comment });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to toggle like', error: error.message });
+  }
+};
+
+// Update own comment
 export const updateComment = async (req, res) => {
   try {
     const { commentId } = req.params;
     const { commentBody } = req.body;
-    
-    // Assuming you have authenticated user's ID in req.user.id
-    // const userId = req.user.id;
-
     const comment = await Comment.findById(commentId);
-
-    if (!comment) {
-      return res.status(404).json({
-        success: false,
-        error: 'Comment not found'
-      });
+    if (!comment) return res.status(404).json({ message: 'Comment not found.' });
+    if (comment.author.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'You can only edit your own comment.' });
     }
-    
-    // Add authorization check here
-    // if (comment.author.toString() !== userId) {
-    //   return res.status(403).json({
-    //     success: false,
-    //     error: 'You are not authorized to edit this comment'
-    //   });
-    // }
-
     comment.commentBody = commentBody;
     await comment.save();
-
-    res.json({
-      success: true,
-      data: comment,
-      message: 'Comment updated successfully'
-    });
+    res.json({ success: true, data: comment });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to update comment',
-      message: error.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to update comment', error: error.message });
   }
 };
 
-// Delete a comment
+// Delete own comment
 export const deleteComment = async (req, res) => {
   try {
     const { commentId } = req.params;
-    
-    // Assuming you have authenticated user's ID in req.user.id and role
-    // const userId = req.user.id;
-    // const userRole = req.user.role;
-
     const comment = await Comment.findById(commentId);
-
-    if (!comment) {
-      return res.status(404).json({
-        success: false,
-        error: 'Comment not found'
-      });
+    if (!comment) return res.status(404).json({ message: 'Comment not found.' });
+    if (comment.author.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'You can only delete your own comment.' });
     }
-    
-    // Add authorization check here (author or admin can delete)
-    // if (comment.author.toString() !== userId && userRole !== 'admin') {
-    //   return res.status(403).json({
-    //     success: false,
-    //     error: 'You are not authorized to delete this comment'
-    //   });
-    // }
-    
-    // Also delete replies to this comment
-    await Comment.deleteMany({ parentComment: commentId });
-    await Comment.findByIdAndDelete(commentId);
-
-    res.json({
-      success: true,
-      message: 'Comment and replies deleted successfully'
-    });
+    await comment.deleteOne();
+    // Optionally decrement commentCount in Content
+    await Content.findByIdAndUpdate(comment.contentId, { $inc: { commentCount: -1 } });
+    res.json({ success: true, message: 'Comment deleted.' });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'Failed to delete comment',
-      message: error.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to delete comment', error: error.message });
+  }
+};
+
+// Admin: Approve comment
+export const approveComment = async (req, res) => {
+  try {
+    const { commentId } = req.params;
+    const comment = await Comment.findById(commentId);
+    if (!comment) return res.status(404).json({ message: 'Comment not found.' });
+    comment.status = 'approved';
+    await comment.save();
+    res.json({ success: true, message: 'Comment approved.', data: comment });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to approve comment', error: error.message });
   }
 }; 

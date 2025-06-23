@@ -1,27 +1,36 @@
 import express from 'express';
 import {
-  getCommentsByContent,
+  getCommentsForContent,
   createComment,
-  toggleLike,
+  replyToComment,
+  toggleLikeOnComment,
   updateComment,
-  deleteComment
+  deleteComment,
+  approveComment
 } from '../controllers/commentController.js';
+import { mockAuth } from '../middlewares/devAuth.js';
 
 const router = express.Router();
 
-// Get all comments for a specific content
-router.get('/content/:contentId', getCommentsByContent);
+// Public: Get comments for a content (paginated)
+router.get('/', getCommentsForContent);
 
-// Create a new comment or reply
-router.post('/', createComment);
+// Authenticated: Create comment
+router.post('/', mockAuth, createComment);
 
-// Like or unlike a comment
-router.post('/:commentId/like', toggleLike);
+// Authenticated: Reply to comment
+router.post('/:commentId/reply', mockAuth, replyToComment);
 
-// Update a comment
-router.put('/:commentId', updateComment);
+// Authenticated: Like/unlike comment
+router.patch('/:commentId/like', mockAuth, toggleLikeOnComment);
 
-// Delete a comment
-router.delete('/:commentId', deleteComment);
+// Authenticated: Update own comment
+router.put('/:commentId', mockAuth, updateComment);
+
+// Authenticated: Delete own comment
+router.delete('/:commentId', mockAuth, deleteComment);
+
+// Admin: Approve comment
+router.patch('/:commentId/approve', mockAuth, approveComment);
 
 export default router; 
