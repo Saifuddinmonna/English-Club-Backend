@@ -1,16 +1,77 @@
 import { cloudinary } from '../config/cloudinary.js';
 
-// এই কন্ট্রোলারটি শুধু ফাইল আপলোডের জন্য
+// Unified upload handler - সব ধরনের ফাইলের জন্য
+export const handleUnifiedUpload = (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ 
+        success: false,
+        error: 'No file uploaded.' 
+      });
+    }
+
+    const fileUrl = req.file.path;
+    const fileType = req.body.fileType || 'general';
+    const originalName = req.file.originalname;
+    const fileSize = req.file.size;
+
+    // ফাইল টাইপ অনুযায়ী response
+    let responseData = {
+      success: true,
+      data: {
+        fileUrl: fileUrl,
+        originalName: originalName,
+        fileSize: fileSize,
+        fileType: fileType
+      }
+    };
+
+    switch (fileType) {
+      case 'profile':
+        responseData.data.message = 'Profile image uploaded successfully';
+        responseData.data.size = '150x150px';
+        break;
+      case 'content':
+        responseData.data.message = 'Content image uploaded successfully';
+        responseData.data.size = '600x400px';
+        break;
+      case 'course':
+        responseData.data.message = 'Course thumbnail uploaded successfully';
+        responseData.data.size = '400x300px';
+        break;
+      case 'document':
+        responseData.data.message = 'Document uploaded successfully';
+        responseData.data.size = 'Original size';
+        break;
+      case 'video':
+        responseData.data.message = 'Video uploaded successfully';
+        responseData.data.size = '1280x720px';
+        break;
+      default:
+        responseData.data.message = 'File uploaded successfully';
+        responseData.data.size = 'Auto optimized';
+    }
+
+    res.status(200).json(responseData);
+
+  } catch (error) {
+    console.error('Unified Upload Error:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Server error during file upload.' 
+    });
+  }
+};
+
+// TinyMCE image upload handler
 export const handleTinyMCEUpload = (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No file uploaded.' });
     }
 
-    // Cloudinary থেকে পাওয়া URL
     const imageUrl = req.file.path;
 
-    // TinyMCE-এর জন্য নির্দিষ্ট ফরম্যাটে JSON রেসপন্স পাঠানো
     res.status(200).json({ location: imageUrl });
 
   } catch (error) {

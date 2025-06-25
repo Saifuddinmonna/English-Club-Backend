@@ -35,11 +35,19 @@ const userSchema = new mongoose.Schema({
     default: "default_avatar_url.jpg" 
   },
 
-  // Role and Access Control
+  // --- নতুন ফিল্ড: ব্যবহারকারীর কাঙ্ক্ষিত ভূমিকা ---
+  intendedRole: {
+    type: String,
+    required: true, // সাইন-আপের সময় অবশ্যই দিতে হবে
+    enum: ["student", "teacher", "guardian"] // ব্যবহারকারী এই অপশনগুলো থেকে বেছে নেবে
+  },
+
+  // --- ভূমিকা এবং অ্যাক্সেস কন্ট্রোল ---
+  // role: অ্যাডমিন approve করার পর সেট হবে
   role: { 
     type: String, 
-    enum: ["student", "teacher", "guardian", null],
-    default: null 
+    enum: ["student", "special-student", "teacher", "guardian", null],
+    default: null // এটি অ্যাডমিন কর্তৃক অনুমোদিত হওয়ার পর সেট হবে
   },
   isAdmin: { 
     type: Boolean, 

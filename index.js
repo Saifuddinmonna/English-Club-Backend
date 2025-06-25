@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
+import { createServer } from 'http';
 
 // Import database connection
 import { connectDB } from './config/database.js';
@@ -24,6 +25,7 @@ import submissionRoutes from './routes/submissionRoutes.js';
 dotenv.config();
 
 const app = express();
+const server = createServer(app);
 
 // Middleware
 app.use(helmet());
@@ -76,6 +78,18 @@ app.use('/api/v1/guardian-profiles', guardianProfileRoutes);
 app.use('/api/v1/quizzes', quizRoutes);
 app.use('/api/v1/submissions', submissionRoutes);
 
+// Redirect /api/upload-image to /api/v1/uploads/image for frontend compatibility
+app.use('/api/upload-image', (req, res, next) => {
+  req.url = '/api/v1/uploads/image';
+  next();
+}, uploadRoutes);
+
+// Redirect /api/upload to /api/v1/uploads/unified for unified upload
+app.use('/api/upload', (req, res, next) => {
+  req.url = '/api/v1/uploads/unified';
+  next();
+}, uploadRoutes);
+
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
@@ -97,7 +111,7 @@ app.use('*', (req, res) => {
 
 // Start server
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(`🚀 Server is running on port ${PORT}`);
   console.log(`📱 Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`🌐 Health check: http://localhost:${PORT}/health`);

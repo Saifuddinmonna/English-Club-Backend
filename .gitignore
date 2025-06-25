@@ -17,3 +17,6 @@ build/
 
 # Vercel
 .vercel
+userinput.py
+
+.cursor

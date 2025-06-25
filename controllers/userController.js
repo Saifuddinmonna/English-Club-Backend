@@ -62,17 +62,26 @@ export const createUser = async (req, res) => {
   try {
     const { 
       firebaseUid, 
-      name, 
+      firstName,
+      lastName,
+      name, // Keep for backward compatibility
       email, 
       phone, 
-      role, 
-      profileData 
+      intendedRole,
+      profileData, 
+      profilePicture,
+      profilePictureUrl, // Add this field
+      isAdmin // optional
     } = req.body;
+    console.log('req.file for checking file typereq.file.name:', req.file);
+    console.log("this is the body of data which come from the frontend",req.body);
+    // Combine firstName and lastName into name, or use existing name
+    const fullName = name || (firstName && lastName ? `${firstName} ${lastName}`.trim() : null);
     
-    if (!firebaseUid || !name || !email || !phone) {
+    if (!firebaseUid || !fullName || !email || !phone || !intendedRole) {
       return res.status(400).json({
         success: false,
-        error: 'Firebase UID, name, email, and phone are required'
+        error: 'Firebase UID, name, email, phone, and intendedRole are required'
       });
     }
 
@@ -88,21 +97,37 @@ export const createUser = async (req, res) => {
       });
     }
 
+    // Handle profilePicture - use Cloudinary URL if file uploaded
+    let finalProfilePicture = '';
+    console.log('req.file for checking file type from use Cloudinary URL if file uploaded ', req.file,profilePicture);
+    if (req.file && req.file.path) {
+      finalProfilePicture = req.file.path; // Cloudinary URL
+    } else if (profilePictureUrl && typeof profilePictureUrl === 'string') {
+      finalProfilePicture = profilePictureUrl;
+    } else if (profilePicture && typeof profilePicture === 'string') {
+      finalProfilePicture = profilePicture;
+    } else if (profilePicture && typeof profilePicture === 'object' && Object.keys(profilePicture).length > 0) {
+      finalProfilePicture = profilePicture.url || profilePicture.path || '';
+    }
+
+    // role ফিল্ড এখানে সেট করা হবে না, শুধু intendedRole
     const user = new User({ 
       firebaseUid, 
       name, 
       email, 
       phone, 
-      role 
+      intendedRole,
+      profilePicture: finalProfilePicture || '',
+      isAdmin: isAdmin || false, // optional
+      amar_name: "my name is munna ",
     });
     
     await user.save();
     
-    // Create profile based on role
-    if (role && profileData) {
+    // Create profile based on intendedRole
+    if (intendedRole && profileData) {
       let profile;
-      
-      switch (role) {
+      switch (intendedRole) {
         case 'student':
           profile = new StudentProfile({
             userId: user._id,
@@ -122,19 +147,18 @@ export const createUser = async (req, res) => {
           });
           break;
       }
-      
       if (profile) {
         await profile.save();
         user.profileId = profile._id;
         await user.save();
       }
     }
-    
     res.status(201).json({
       success: true,
       data: user
     });
   } catch (error) {
+    console.error('Create User Error:', error);
     res.status(500).json({
       success: false,
       error: 'Failed to create user',
@@ -351,9 +375,20 @@ export const reactivateUser = async (req, res) => {
 // Get my profile
 export const getMyProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('-__v');
-    if (!user) return res.status(404).json({ message: 'User not found.' });
+    console.log("user/me te kaj korse this is the firebase uid", req.firebaseUid);
+    
+    // Use Firebase UID to find user instead of req.user._id
+    const user = await User.findOne({ firebaseUid: req.firebaseUid }).select('-__v');
+    
+    if (!user) {
+      return res.status(404).json({ 
+        success: false,
+        message: 'User not found.' 
+      });
+    }
+    
     let populatedUser = user.toObject();
+    
     if (user.profileId && user.role) {
       let profileModel;
       switch (user.role) {
@@ -366,9 +401,15 @@ export const getMyProfile = async (req, res) => {
         populatedUser.profile = profile;
       }
     }
+    
     res.json({ success: true, data: populatedUser });
   } catch (error) {
-    res.status(500).json({ success: false, message: 'Failed to fetch profile', error: error.message });
+    console.error('GetMyProfile Error:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to fetch profile', 
+      error: error.message 
+    });
   }
 };
 
