@@ -1,20 +1,49 @@
 import express from 'express';
-import { createCourse, updateCourseThumbnail } from '../controllers/courseController.js';
-import { mockAuth } from '../middlewares/devAuth.js'; // আমাদের অস্থায়ী মিডলওয়্যার
-import upload from '../middlewares/upload.js'; // আমাদের আপলোড মিডলওয়্যার
+import { 
+  createCourse, 
+  getAllCourses, 
+  getCourseById, 
+  updateCourse, 
+  deleteCourse, 
+  getMyCourses,
+  updateCourseThumbnail 
+} from '../controllers/courseController.js';
+import {
+  requireTeacher,
+  requireStudent,
+  requireCourseOwnership
+} from '../middlewares/roleAuth.js';
+import upload from '../middlewares/upload.js';
 
 const router = express.Router();
 
-// নতুন কোর্স তৈরির রাউট (এখানে শুধু অথেনটিকেশন চেক হবে)
-router.post('/', mockAuth, createCourse);
+// === পাবলিক রাউট (সবাই দেখতে পারবে) ===
+// সব কোর্স পাওয়া (পেজিনেশন, ফিল্টারিং, সার্চ সহ)
+router.get('/', getAllCourses);
 
-// কোর্সের থাম্বনেইল আপডেট করার রাউট (এখানে অথেনটিকেশন এবং ফাইল আপলোড দুটোই হবে)
-// দেখুন, এখানে isAuthenticated এবং hasRole এর পরিবর্তে শুধু mockAuth ব্যবহার করা হয়েছে
+// একটি কোর্সের বিস্তারিত তথ্য পাওয়া
+router.get('/:courseId', getCourseById);
+
+// === প্রাইভেট রাউট (অথেনটিকেশন লাগবে) ===
+// নতুন কোর্স তৈরি করা (শুধু teacher এবং admin)
+router.post('/', requireTeacher, createCourse);
+
+// ইনস্ট্রাক্টরের নিজের কোর্সগুলো পাওয়া (শুধু teacher এবং admin)
+router.get('/my/courses', requireTeacher, getMyCourses);
+
+// কোর্স আপডেট করা (শুধু কোর্সের ইনস্ট্রাক্টর বা admin)
+router.put('/:courseId', requireTeacher, requireCourseOwnership, updateCourse);
+
+// কোর্স ডিলিট করা (শুধু কোর্সের ইনস্ট্রাক্টর বা admin)
+router.delete('/:courseId', requireTeacher, requireCourseOwnership, deleteCourse);
+
+// কোর্সের থাম্বনেইল আপডেট করা (শুধু কোর্সের ইনস্ট্রাক্টর বা admin)
 router.patch(
   '/:courseId/thumbnail', 
-  mockAuth, // ধাপ ১: নকল ব্যবহারকারী তৈরি করা
-  upload.single('thumbnail'), // ধাপ ২: ফাইল আপলোড করা
-  updateCourseThumbnail // ধাপ ৩: কন্ট্রোলারকে কল করা
+  requireTeacher, // ধাপ ১: নকল ব্যবহারকারী তৈরি করা
+  requireCourseOwnership, // ধাপ ২: শুধু teacher এবং admin
+  upload.single('thumbnail'), // ধাপ ৩: ফাইল আপলোড করা
+  updateCourseThumbnail // ধাপ ৪: কন্ট্রোলারকে কল করা
 );
 
 export default router; 

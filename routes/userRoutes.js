@@ -13,7 +13,6 @@ import {
   updateMyProfile,
   updateProfilePicture
 } from '../controllers/userController.js';
-import { mockAuth } from '../middlewares/devAuth.js';
 import { verifyFirebaseToken } from '../middlewares/firebaseAuth.js';
 import multer from 'multer';
 // import { profileStorage } from '../config/cloudinary.js';
@@ -33,18 +32,18 @@ const logRoute = (req, res, next) => {
 
 // General user self routes (must be before :id)
 router.get('/me', verifyFirebaseToken, logRoute, getMyProfile);
-router.put('/me/profile', mockAuth, logRoute, updateMyProfile);
-router.patch('/me/profile-picture', mockAuth, profileUpload .single('profilePicture'), logRoute, updateProfilePicture);
+router.put('/me/profile', logRoute, updateMyProfile);
+router.patch('/me/profile-picture', logRoute, profileUpload .single('profilePicture'), updateProfilePicture);
 
 // Admin operations
-router.get('/', mockAuth, logRoute, getUsers);
-router.post('/',mockAuth,profileUpload.single('profilePicture'), logRoute,  createUser);
-router.get('/:id', mockAuth, logRoute, getUserById);
-router.put('/:id', mockAuth, logRoute, updateUser);
-router.delete('/:id', mockAuth, logRoute, deleteUser);
-router.patch('/:userId/approve', mockAuth, logRoute, approveUserRole);
-router.patch('/:userId/update-role', mockAuth, logRoute, updateUserRole);
-router.patch('/:userId/suspend', mockAuth, logRoute, suspendUser);
-router.patch('/:userId/reactivate', mockAuth, logRoute, reactivateUser);
+router.get('/', logRoute, getUsers);
+router.post('/',logRoute,profileUpload.single('profilePicture'),  createUser);
+router.get('/:id', logRoute, getUserById);
+router.put('/:id', logRoute, updateUser);
+router.delete('/:id', logRoute, deleteUser);
+router.patch('/:userId/approve', logRoute, approveUserRole);
+router.patch('/:userId/update-role', logRoute, updateUserRole);
+router.patch('/:userId/suspend', logRoute, suspendUser);
+router.patch('/:userId/activate', logRoute, reactivateUser);
 
 export default router; 

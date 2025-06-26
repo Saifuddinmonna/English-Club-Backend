@@ -8,7 +8,6 @@ import {
   deleteComment,
   approveComment
 } from '../controllers/commentController.js';
-import { mockAuth } from '../middlewares/devAuth.js';
 
 const router = express.Router();
 
@@ -16,21 +15,21 @@ const router = express.Router();
 router.get('/', getCommentsForContent);
 
 // Authenticated: Create comment
-router.post('/', mockAuth, createComment);
+router.post('/', createComment);
 
 // Authenticated: Reply to comment
-router.post('/:commentId/reply', mockAuth, replyToComment);
+router.post('/:commentId/reply', replyToComment);
 
 // Authenticated: Like/unlike comment
-router.patch('/:commentId/like', mockAuth, toggleLikeOnComment);
+router.patch('/:commentId/like', toggleLikeOnComment);
 
 // Authenticated: Update own comment
-router.put('/:commentId', mockAuth, updateComment);
+router.put('/:commentId', updateComment);
 
 // Authenticated: Delete own comment
-router.delete('/:commentId', mockAuth, deleteComment);
+router.delete('/:commentId', deleteComment);
 
 // Admin: Approve comment
-router.patch('/:commentId/approve', mockAuth, approveComment);
+router.patch('/:commentId/approve', approveComment);
 
 export default router; 

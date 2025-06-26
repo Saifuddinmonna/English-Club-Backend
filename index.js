@@ -21,6 +21,9 @@ import guardianProfileRoutes from './routes/guardianProfileRoutes.js';
 import quizRoutes from './routes/quizRoutes.js';
 import submissionRoutes from './routes/submissionRoutes.js';
 
+// Import verifyFirebaseToken
+import { verifyFirebaseToken } from './middlewares/firebaseAuth.js';
+
 // Load environment variables
 dotenv.config();
 
@@ -65,7 +68,27 @@ app.get('/health', (req, res) => {
   });
 });
 
-// API Routes
+// Public course endpoints
+app.get('/api/courses', courseRoutes);
+app.get('/api/courses/:courseId', courseRoutes);
+
+// Apply authentication middleware globally to all other API routes
+app.use((req, res, next) => {
+  // Allow public GET for /api/courses and /api/courses/:courseId
+  if (
+    (req.method === 'GET' && req.path === '/api/courses') ||
+    (req.method === 'GET' && req.path.match(/^\/api\/courses\//))
+  ) {
+    return next();
+  }
+  // Allow public root and health
+  if (req.path === '/' || req.path === '/health') {
+    return next();
+  }
+  return verifyFirebaseToken(req, res, next);
+});
+
+// API Routes (protected)
 app.use('/api/users', userRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/courses', courseRoutes);
@@ -116,15 +139,15 @@ server.listen(PORT, () => {
   console.log(`📱 Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`🌐 Health check: http://localhost:${PORT}/health`);
   console.log(`🔗 API Base URL: http://localhost:${PORT}/api`);
-  console.log(`👥 Users API: http://localhost:${PORT}/api/users`);
-  console.log(`💬 Comments API: http://localhost:${PORT}/api/comments`);
-  console.log(`🎓 Courses API: http://localhost:${PORT}/api/courses`);
-  console.log('Content API endpoint: /api/v1/content');
-  console.log('SuccessStory API endpoint: /api/v1/stories');
-  console.log('StudentProfile API endpoint: /api/v1/student-profiles');
-  console.log('TeacherProfile API endpoint: /api/v1/teacher-profiles');
-  console.log('GuardianProfile API endpoint: /api/v1/guardian-profiles');
-  console.log('Quiz API endpoint: /api/v1/quizzes');
+  // console.log(`👥 Users API: http://localhost:${PORT}/api/users`);
+  // console.log(`💬 Comments API: http://localhost:${PORT}/api/comments`);
+  // console.log(`🎓 Courses API: http://localhost:${PORT}/api/courses`);
+  // console.log('Content API endpoint: /api/v1/content');
+  // console.log('SuccessStory API endpoint: /api/v1/stories');
+  // console.log('StudentProfile API endpoint: /api/v1/student-profiles');
+  // console.log('TeacherProfile API endpoint: /api/v1/teacher-profiles');
+  // console.log('GuardianProfile API endpoint: /api/v1/guardian-profiles');
+  // console.log('Quiz API endpoint: /api/v1/quizzes');
   console.log('Submission API endpoint: /api/v1/submissions');
 });
 

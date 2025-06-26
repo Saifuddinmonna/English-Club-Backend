@@ -5,20 +5,19 @@ import {
   getQuizForTaking,
   updateQuiz
 } from '../controllers/quizController.js';
-import { mockAuth } from '../middlewares/devAuth.js';
 
 const router = express.Router();
 
 // Teacher: Create quiz
-router.post('/', mockAuth, createQuiz);
+router.post('/', createQuiz);
 
 // Teacher: Get all quizzes by this teacher
-router.get('/teacher/my-quizzes', mockAuth, getQuizzesByTeacher);
+router.get('/teacher/my-quizzes', getQuizzesByTeacher);
 
 // Student: Get quiz for taking
-router.get('/:quizId', mockAuth, getQuizForTaking);
+router.get('/:quizId', getQuizForTaking);
 
 // Teacher: Update quiz
-router.put('/:quizId', mockAuth, updateQuiz);
+router.put('/:quizId', updateQuiz);
 
 export default router; 

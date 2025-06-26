@@ -9,7 +9,6 @@ import {
   toggleFeatureStory,
   deleteStory
 } from '../controllers/successStoryController.js';
-import { mockAuth } from '../middlewares/devAuth.js';
 import upload from '../middlewares/upload.js';
 
 const router = express.Router();
@@ -20,12 +19,12 @@ router.get('/featured', getFeaturedStories);
 router.get('/:storyId', getStoryById);
 
 // Student: Create my story (requires auth, with optional cover image upload)
-router.post('/my', mockAuth, upload.single('coverImage'), createMyStory);
+router.post('/my', upload.single('coverImage'), createMyStory);
 
 // Admin routes (requires auth)
-router.get('/', mockAuth, adminGetAllStories);
-router.patch('/:storyId/approve', mockAuth, approveStory);
-router.patch('/:storyId/toggle-feature', mockAuth, toggleFeatureStory);
-router.delete('/:storyId', mockAuth, deleteStory);
+router.get('/', adminGetAllStories);
+router.patch('/:storyId/approve', approveStory);
+router.patch('/:storyId/toggle-feature', toggleFeatureStory);
+router.delete('/:storyId', deleteStory);
 
 export default router; 

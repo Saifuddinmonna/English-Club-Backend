@@ -6,17 +6,16 @@ import {
   updateStudentProfile,
   deleteStudentProfile
 } from '../controllers/studentProfileController.js';
-import { mockAuth } from '../middlewares/devAuth.js';
 
 const router = express.Router();
 
 // Self profile
-router.get('/me', mockAuth, getMyStudentProfile);
-router.put('/me', mockAuth, updateMyStudentProfile);
+router.get('/me', getMyStudentProfile);
+router.put('/me', updateMyStudentProfile);
 
 // Admin/teacher profile management
-router.get('/:profileId', mockAuth, getStudentProfileById);
-router.put('/:profileId', mockAuth, updateStudentProfile);
-router.delete('/:profileId', mockAuth, deleteStudentProfile);
+router.get('/:profileId', getStudentProfileById);
+router.put('/:profileId', updateStudentProfile);
+router.delete('/:profileId', deleteStudentProfile);
 
 export default router; 

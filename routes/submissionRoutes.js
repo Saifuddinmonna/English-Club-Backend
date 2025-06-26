@@ -6,23 +6,22 @@ import {
   getSingleSubmission,
   gradeSubmission
 } from '../controllers/submissionController.js';
-import { mockAuth } from '../middlewares/devAuth.js';
 
 const router = express.Router();
 
 // Student: Submit quiz
-router.post('/', mockAuth, submitQuiz);
+router.post('/', submitQuiz);
 
 // Teacher: Get all submissions for a quiz
-router.get('/', mockAuth, getSubmissionsForQuiz);
+router.get('/', getSubmissionsForQuiz);
 
 // Student: Get my submissions
-router.get('/my-submissions', mockAuth, getMySubmissions);
+router.get('/my-submissions', getMySubmissions);
 
 // Teacher: Get single submission
-router.get('/:submissionId', mockAuth, getSingleSubmission);
+router.get('/:submissionId', getSingleSubmission);
 
 // Teacher: Grade submission
-router.patch('/:submissionId/grade', mockAuth, gradeSubmission);
+router.patch('/:submissionId/grade', gradeSubmission);
 
 export default router; 

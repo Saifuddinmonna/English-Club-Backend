@@ -6,17 +6,16 @@ import {
   updateGuardianProfile,
   deleteGuardianProfile
 } from '../controllers/guardianProfileController.js';
-import { mockAuth } from '../middlewares/devAuth.js';
 
 const router = express.Router();
 
 // Self profile
-router.get('/me', mockAuth, getMyGuardianProfile);
-router.put('/me', mockAuth, updateMyGuardianProfile);
+router.get('/me', getMyGuardianProfile);
+router.put('/me', updateMyGuardianProfile);
 
 // Admin profile management
-router.get('/:profileId', mockAuth, getGuardianProfileById);
-router.put('/:profileId', mockAuth, updateGuardianProfile);
-router.delete('/:profileId', mockAuth, deleteGuardianProfile);
+router.get('/:profileId', getGuardianProfileById);
+router.put('/:profileId', updateGuardianProfile);
+router.delete('/:profileId', deleteGuardianProfile);
 
 export default router; 
