@@ -1,6 +1,7 @@
 import User from '../models/User.js';
 
 // Role-based authorization middleware
+// Allowed roles: 'student', 'special-student', 'teacher', 'admin', 'guardian'
 export const hasRole = (allowedRoles) => {
   return (req, res, next) => {
     if (!req.user) {
@@ -24,10 +25,12 @@ export const hasRole = (allowedRoles) => {
   };
 };
 
-// Specific role middlewares
-export const requireTeacher = hasRole(['teacher', 'admin']);
-export const requireStudent = hasRole(['student', 'teacher', 'admin']);
+// Specific role middlewares for all supported roles (each only allows its own role)
+export const requireStudent = hasRole('student');
+export const requireSpecialStudent = hasRole('special-student');
+export const requireTeacher = hasRole('teacher');
 export const requireAdmin = hasRole('admin');
+export const requireGuardian = hasRole('guardian');
 
 // Course ownership middleware
 export const requireCourseOwnership = async (req, res, next) => {

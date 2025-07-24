@@ -5,7 +5,7 @@ import { cloudinary } from '../config/cloudinary.js';
 export const getAllCourses = async (req, res) => {
   try {
     const { page = 1, limit = 10, level, instructor, search, sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
-    console.log("server get all courses ",req.query);
+    
     let query = {};
     
     // ফিল্টারিং
@@ -42,7 +42,7 @@ export const getAllCourses = async (req, res) => {
         itemsPerPage: parseInt(limit)
       }
     });
-    console.log("server get all courses ",courses);
+    
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -81,8 +81,27 @@ export const getCourseById = async (req, res) => {
 // --- নতুন কোর্স তৈরি করা ---
 export const createCourse = async (req, res) => {
   try {
-    const { title, description, level, price, category, duration, requirements, learningOutcomes } = req.body;
-    
+    const {
+      title,
+      slug,
+      description,
+      thumbnail,
+      thumbnailPublicId,
+      images,
+      instructor, // সাধারণত req.user._id থেকে নেবেন
+      level,
+      category,
+      duration,
+      requirements,
+      learningOutcomes,
+      price,
+      status,
+      enrolledStudents,
+      modules
+    } = req.body;
+    console.log("server createCourse from courseController ",req.body.images);
+    if (typeof images === 'string') {
+      images = JSON.parse(images);}
     // req.user অবজেক্টটি এখন mockAuth মিডলওয়্যার থেকে আসছে
     const instructorId = req.user._id;
 
@@ -90,6 +109,10 @@ export const createCourse = async (req, res) => {
       title,
       slug: title.toLowerCase().split(' ').join('-'), // বেসিক slug জেনারেশন
       description,
+      thumbnail,
+      thumbnailPublicId,
+      images,
+      instructor,
       level,
       price: price || 0,
       category,
@@ -97,8 +120,12 @@ export const createCourse = async (req, res) => {
       requirements,
       learningOutcomes,
       instructor: instructorId,
+      price,
+      status,
+      enrolledStudents,
+      modules
     });
-    
+    console.log("server createCourse from courseController ",newCourse);
     await newCourse.save();
     res.status(201).json({
       success: true,

@@ -8,7 +8,8 @@ import upload, {
   contentImageUpload, 
   courseThumbnailUpload, 
   documentUpload, 
-  videoUpload 
+  videoUpload,
+  courseImageUpload
 } from '../middlewares/upload.js';
 
 const router = express.Router();
@@ -79,6 +80,12 @@ router.post(
   '/tinymce-image',
   upload.single('file'),
   handleTinyMCEUpload
+);
+
+router.post(
+  '/course-image',
+  courseImageUpload.array('images', 10), // up to 10 images
+  handleUnifiedUpload // or a new handler if you want
 );
 
 export default router; 

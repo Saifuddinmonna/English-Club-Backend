@@ -1,3 +1,4 @@
+// models/Course.js
 import mongoose from 'mongoose';
 
 const courseSchema = new mongoose.Schema({
@@ -22,35 +23,44 @@ const courseSchema = new mongoose.Schema({
     ref: 'User', 
     required: true 
   }, // Teacher/Admin
+
   level: { 
     type: String, 
     enum: ["beginner", "intermediate", "advanced"], 
     required: true 
   },
+
+  // ✅ Updated category field with ObjectId reference to Category collection
   category: {
-    type: String,
-    enum: ["grammar", "vocabulary", "speaking", "listening", "reading", "writing", "business", "academic", "conversation", "exam_preparation"],
-    default: "grammar"
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Category',
+    required: true
   },
+
   duration: {
     type: String,
     default: "4 weeks"
   },
+
   requirements: [String], // Course prerequisites
   learningOutcomes: [String], // What students will learn
+
   price: { 
     type: Number, 
     default: 0 
   }, // 0 means free
+
   status: {
     type: String,
     enum: ["draft", "published", "archived"],
     default: "draft"
   },
+
   enrolledStudents: [{ 
     type: mongoose.Schema.Types.ObjectId, 
     ref: 'User' 
   }], // Enrolled students' User IDs
+
   modules: [{
     _id: {
       type: mongoose.Schema.Types.ObjectId,
@@ -73,4 +83,4 @@ courseSchema.index({ level: 1, category: 1 });
 
 const Course = mongoose.model('Course', courseSchema);
 
-export default Course; 
+export default Course;

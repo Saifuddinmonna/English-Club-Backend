@@ -5,7 +5,8 @@ import {
   contentImageStorage, 
   courseThumbnailStorage, 
   documentStorage, 
-  videoStorage 
+  videoStorage,
+  courseImageStorage
 } from '../config/cloudinary.js';
 
 // General file upload
@@ -26,11 +27,18 @@ const documentUpload = multer({ storage: documentStorage });
 // Video upload - ভিডিও ফাইল
 const videoUpload = multer({ storage: videoStorage });
 
+const courseImageUpload = multer({ storage: courseImageStorage });
+
+// Memory storage for content creation (for file.buffer access)
+const memoryUpload = multer({ storage: multer.memoryStorage() });
+
 export default upload;
 export { 
   profileUpload, 
   contentImageUpload, 
   courseThumbnailUpload, 
   documentUpload, 
-  videoUpload 
+  videoUpload,
+  courseImageUpload,
+  memoryUpload
 }; 

@@ -1,161 +1,419 @@
 import Content from '../models/Content.js';
 import { cloudinary } from '../config/cloudinary.js';
+import { uploadFileToB2, deleteFileFromB2 } from '../utils/backblaze.js';
+import mongoose from 'mongoose';
 
-// Create new content (with image upload or direct URL)
+// Create new content (text + files)
 export const createContent = async (req, res) => {
   try {
-    const { title, type, contentBody, parent, accessLevel, tags, associatedMedia, slug } = req.body;
-    const author = req.user._id;
-    let mediaArr = [];
+    const { title, contentBody, parent, ...rest } = req.body;
+    const contentData = { title, contentBody, ...rest, author: req.user._id };
 
-    // Handle image upload (file) or direct URL for associatedMedia
-    if (req.file) {
-      // File uploaded via multipart/form-data
-      mediaArr.push({
-        mediaType: 'image',
-        url: req.file.path,
-        title: req.file.originalname || 'image'
-      });
-    } else if (associatedMedia) {
-      // associatedMedia can be an array of objects or a single object (from JSON body)
-      let parsed = Array.isArray(associatedMedia) ? associatedMedia : [associatedMedia];
-      mediaArr = parsed.filter(m => m.mediaType === 'image' && m.url);
+    // Only set parent if it's a non-empty value
+    if (parent && parent !== "") {
+      contentData.parent = parent;
     }
 
-    const newContent = new Content({
-      title,
-      slug,
-      type,
-      contentBody,
-      parent: parent || null,
-      accessLevel,
-      author,
-      tags,
-      associatedMedia: mediaArr
-    });
-    await newContent.save();
-    res.status(201).json({ success: true, data: newContent });
-  } catch (error) {
-    res.status(500).json({ success: false, message: 'Failed to create content', error: error.message });
+    // Handle images (Cloudinary)
+    if (req.files && req.files.images) {
+      contentData.images = [];
+      for (const file of req.files.images) {
+        const result = await new Promise((resolve, reject) => {
+          const stream = cloudinary.uploader.upload_stream({ resource_type: 'image' }, (err, result) => {
+            if (err) reject(err);
+            else resolve(result);
+          });
+          stream.end(file.buffer);
+        });
+        contentData.images.push({
+          url: result.secure_url,
+          public_id: result.public_id,
+          altText: file.originalname,
+        });
+      }
+    }
+
+    // Handle PDF, DOCX, HTML files (Backblaze)
+    const fileTypes = [
+      { field: 'pdfFiles', folder: 'pdfs' },
+      { field: 'docFiles', folder: 'docs' },
+      { field: 'htmlFiles', folder: 'htmls' },
+    ];
+    for (const { field, folder } of fileTypes) {
+      if (req.files && req.files[field]) {
+        contentData[field] = [];
+        for (const file of req.files[field]) {
+          const fileInfo = await uploadFileToB2(file, folder);
+          contentData[field].push(fileInfo);
+        }
+      }
+    }
+
+    const content = new Content(contentData);
+    await content.save();
+    console.log('Content created successfully:', content._id);
+    res.status(201).json(content);
+  } catch (err) {
+    console.error('Error creating content:', err.message, err.stack);
+    res.status(500).json({ error: err.message });
   }
 };
 
-// Update content (with image upload or direct URL)
-export const updateContent = async (req, res) => {
+// Get all public contents
+export const getAllContents = async (req, res) => {
+  try {
+    const contents = await Content.find({ visibility: 'public' }).populate('author categories');
+    console.log('Fetched all public contents. Count:', contents.length);
+    res.json(contents);
+  } catch (err) {
+    console.error('Error fetching all contents:', err.message, err.stack);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Get content by slug
+export const getContentBySlug = async (req, res) => {
+  try {
+    const content = await Content.findOne({ slug: req.params.slug, visibility: 'public' }).populate('author categories');
+    if (!content) {
+      console.warn('Content not found for slug:', req.params.slug);
+      return res.status(404).json({ error: 'Content not found' });
+    }
+    console.log('Fetched content by slug:', req.params.slug);
+    res.json(content);
+  } catch (err) {
+    console.error('Error fetching content by slug:', err.message, err.stack);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Get content by ID
+export const getContentById = async (req, res) => {
+  try {
+    console.log('Fetching content by ID:', req.params.id);
+    const content = await Content.findById(req.params.id).populate('author categories');
+    if (!content) {
+      console.warn('Content not found for ID:', req.params.id);
+      return res.status(404).json({ error: 'Content not found' });
+    }
+    console.log('Content found for ID:', req.params.id);
+    res.json(content);
+  } catch (err) {
+    console.error('Error fetching content by ID:', req.params.id, err.message, err.stack);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Update content text (no files)
+export const updateContentText = async (req, res) => {
+  
+  try {
+    console.log('[updateContentText] [controllers/contentController.js:109] Called with params:', req.params, 'body:', req.body);
+    const { contentId } = req.params;
+    const updateFields = req.body;
+    const content = await Content.findByIdAndUpdate(contentId, updateFields, { new: true });
+    if (!content) {
+      console.warn('[updateContentText] [controllers/contentController.js:114] Content not found for update:', contentId);
+      return res.status(404).json({ error: 'Content not found' });
+    }
+    console.log('[updateContentText] [controllers/contentController.js:117] Content updated successfully:', contentId, 'Updated fields:', updateFields);
+    res.json(content);
+  } catch (err) {
+    console.error('[updateContentText] [controllers/contentController.js:120] Error updating content:', err.message, err.stack);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const updateContentTextMultipart = async (req, res) => {
   try {
     const { contentId } = req.params;
-    const { title, type, contentBody, parent, accessLevel, tags, associatedMedia, slug } = req.body;
     const content = await Content.findById(contentId);
-    if (!content) return res.status(404).json({ message: 'Content not found.' });
+    if (!content) {
+      return res.status(404).json({ error: 'Content not found' });
+    }
 
-    // Update fields
-    if (title) content.title = title;
-    if (slug) content.slug = slug;
-    if (type) content.type = type;
-    if (contentBody) content.contentBody = contentBody;
-    if (parent !== undefined) content.parent = parent;
-    if (accessLevel) content.accessLevel = accessLevel;
-    if (tags) content.tags = tags;
-
-    // Handle image upload (file) or direct URL for associatedMedia
-    if (req.file) {
-      // Remove previous image(s) from Cloudinary if any
-      const prevImages = (content.associatedMedia || []).filter(m => m.mediaType === 'image');
-      for (const img of prevImages) {
-        if (img.url && img.url.includes('cloudinary.com')) {
-          // Extract public_id from URL for deletion
-          const parts = img.url.split('/');
-          const publicId = parts[parts.length - 1].split('.')[0];
-          await cloudinary.uploader.destroy(`english_learning_platform/${publicId}`);
+    // 1. Update text fields
+    const fields = [
+      'title', 'type', 'contentBody', 'parent', 'accessLevel', 'author',
+      'tags', 'categories', 'visibility', 'isDownloadable', 'isCopyable'
+    ];
+    fields.forEach(field => {
+      if (req.body[field] !== undefined) {
+        if (field === 'categories' || field === 'tags') {
+          content[field] = Array.isArray(req.body[field])
+            ? req.body[field]
+            : [req.body[field]].filter(Boolean);
+        } else if (field === 'parent') {
+          // Convert 'null' (string) or '' (empty string) to null
+          if (req.body[field] === 'null' || req.body[field] === '') {
+            content[field] = null;
+          } else {
+            content[field] = req.body[field];
+          }
+        } else {
+          content[field] = req.body[field];
         }
       }
-      content.associatedMedia = [{
-        mediaType: 'image',
-        url: req.file.path,
-        title: req.file.originalname || 'image'
-      }];
-    } else if (associatedMedia) {
-      let parsed = Array.isArray(associatedMedia) ? associatedMedia : [associatedMedia];
-      content.associatedMedia = parsed.filter(m => m.mediaType === 'image' && m.url);
+    });
+
+    // 2. Handle existing files (keep only those IDs)
+    const keepIds = (key) => {
+      const ids = req.body[key];
+      if (!ids) return [];
+      return Array.isArray(ids) ? ids : [ids];
+    };
+    if (req.body.existingImages) {
+      content.images = content.images.filter(img => keepIds('existingImages').includes(img._id.toString()));
+    }
+    if (req.body.existingPdfFiles) {
+      content.pdfFiles = content.pdfFiles.filter(pdf => keepIds('existingPdfFiles').includes(pdf._id.toString()));
+    }
+    if (req.body.existingDocFiles) {
+      content.docFiles = content.docFiles.filter(doc => keepIds('existingDocFiles').includes(doc._id.toString()));
+    }
+    if (req.body.existingHtmlFiles) {
+      content.htmlFiles = content.htmlFiles.filter(html => keepIds('existingHtmlFiles').includes(html._id.toString()));
+    }
+
+    // 3. Remove files from storage if their IDs are in removed* arrays
+    const removeIds = (key) => {
+      const ids = req.body[key];
+      if (!ids) return [];
+      return Array.isArray(ids) ? ids : [ids];
+    };
+    // Remove images from Cloudinary
+    if (req.body.removedImages) {
+      for (const id of removeIds('removedImages')) {
+        const img = content.images.id(id);
+        if (img && img.public_id) {
+          try { await cloudinary.uploader.destroy(img.public_id); } catch (e) { console.error('Cloudinary delete error:', e); }
+        }
+      }
+      // Remove from content.images array
+      content.images = content.images.filter(img => !removeIds('removedImages').includes(img._id.toString()));
+    }
+    // Remove pdfFiles from Backblaze
+    if (req.body.removedPdfFiles) {
+      for (const id of removeIds('removedPdfFiles')) {
+        const pdf = content.pdfFiles.id(id);
+        if (pdf && pdf.key) {
+          try { await deleteFileFromB2(pdf.key); } catch (e) { console.error('Backblaze delete error (pdf):', e); }
+        }
+      }
+      content.pdfFiles = content.pdfFiles.filter(pdf => !removeIds('removedPdfFiles').includes(pdf._id.toString()));
+    }
+    // Remove docFiles from Backblaze
+    if (req.body.removedDocFiles) {
+      for (const id of removeIds('removedDocFiles')) {
+        const doc = content.docFiles.id(id);
+        if (doc && doc.key) {
+          try { await deleteFileFromB2(doc.key); } catch (e) { console.error('Backblaze delete error (doc):', e); }
+        }
+      }
+      content.docFiles = content.docFiles.filter(doc => !removeIds('removedDocFiles').includes(doc._id.toString()));
+    }
+    // Remove htmlFiles from Backblaze
+    if (req.body.removedHtmlFiles) {
+      for (const id of removeIds('removedHtmlFiles')) {
+        const html = content.htmlFiles.id(id);
+        if (html && html.key) {
+          try { await deleteFileFromB2(html.key); } catch (e) { console.error('Backblaze delete error (html):', e); }
+        }
+      }
+      content.htmlFiles = content.htmlFiles.filter(html => !removeIds('removedHtmlFiles').includes(html._id.toString()));
+    }
+
+    // 4. Add new files
+    // Images (Cloudinary)
+    if (req.files && req.files.images) {
+      for (const file of req.files.images) {
+        const result = await new Promise((resolve, reject) => {
+          const stream = cloudinary.uploader.upload_stream({ resource_type: 'image' }, (err, result) => {
+            if (err) reject(err);
+            else resolve(result);
+          });
+          stream.end(file.buffer);
+        });
+        content.images.push({
+          url: result.secure_url,
+          public_id: result.public_id,
+          altText: file.originalname,
+        });
+      }
+    }
+    // PDF, DOC, HTML (Backblaze)
+    const fileTypes = [
+      { field: 'pdfFiles', folder: 'pdfs' },
+      { field: 'docFiles', folder: 'docs' },
+      { field: 'htmlFiles', folder: 'htmls' },
+    ];
+    for (const { field, folder } of fileTypes) {
+      if (req.files && req.files[field]) {
+        for (const file of req.files[field]) {
+          const fileInfo = await uploadFileToB2(file, folder);
+          content[field].push(fileInfo);
+        }
+      }
     }
 
     await content.save();
-    res.status(200).json({ success: true, data: content });
-  } catch (error) {
-    res.status(500).json({ success: false, message: 'Failed to update content', error: error.message });
+    res.json(content);
+  } catch (err) {
+    console.error('Error updating content (multipart):', err.message, err.stack);
+    res.status(500).json({ error: err.message });
   }
 };
 
-// Get contents (filter by type, tag, parent, with pagination)
-export const getContents = async (req, res) => {
-  try {
-    const { type, tag, parent, page = 1, limit = 10 } = req.query;
-    const filter = {};
-    if (type) filter.type = type;
-    if (tag) filter.tags = tag;
-    if (parent) filter.parent = parent;
-    
-    // Exclude contentBody for list view
-    const contents = await Content.find(filter)
-      .select('-contentBody')
-      .skip((page - 1) * limit)
-      .limit(Number(limit))
-      .sort({ createdAt: -1 });
-    const total = await Content.countDocuments(filter);
-    res.status(200).json({ success: true, data: contents, total });
-  } catch (error) {
-    res.status(500).json({ success: false, message: 'Failed to fetch contents', error: error.message });
-  }
-};
-
-// Get content by slug (full details)
-export const getContentBySlug = async (req, res) => {
-  try {
-    const { slug } = req.params;
-    const content = await Content.findOne({ slug });
-    if (!content) return res.status(404).json({ message: 'Content not found.' });
-    res.status(200).json({ success: true, data: content });
-  } catch (error) {
-    res.status(500).json({ success: false, message: 'Failed to fetch content', error: error.message });
-  }
-};
-
-// Delete content (and remove Cloudinary images if any)
+// Delete content (and all files)
 export const deleteContent = async (req, res) => {
   try {
     const { contentId } = req.params;
     const content = await Content.findById(contentId);
-    if (!content) return res.status(404).json({ message: 'Content not found.' });
-    // Remove associated images from Cloudinary
-    const images = (content.associatedMedia || []).filter(m => m.mediaType === 'image');
-    for (const img of images) {
-      if (img.url && img.url.includes('cloudinary.com')) {
-        const parts = img.url.split('/');
-        const publicId = parts[parts.length - 1].split('.')[0];
-        await cloudinary.uploader.destroy(`english_learning_platform/${publicId}`);
+    if (!content) {
+      console.warn('Content not found for deletion:', contentId);
+      return res.status(404).json({ error: 'Content not found' });
+    }
+
+    // Delete images from Cloudinary
+    if (content.images && content.images.length) {
+      for (const img of content.images) {
+        if (img.public_id) {
+          await cloudinary.uploader.destroy(img.public_id);
+        }
+      }
+    }
+    // Delete files from Backblaze
+    const fileFields = ['pdfFiles', 'docFiles', 'htmlFiles'];
+    for (const field of fileFields) {
+      if (content[field] && content[field].length) {
+        for (const file of content[field]) {
+          if (file.key) {
+            await deleteFileFromB2(file.key);
+          }
+        }
       }
     }
     await content.deleteOne();
-    res.status(200).json({ success: true, message: 'Content deleted.' });
-  } catch (error) {
-    res.status(500).json({ success: false, message: 'Failed to delete content', error: error.message });
+    console.log('Content deleted successfully:', contentId);
+    res.json({ message: 'Content deleted' });
+  } catch (err) {
+    console.error('Error deleting content:', err.message, err.stack);
+    res.status(500).json({ error: err.message });
   }
 };
 
-// Admin: Get all content (with pagination/filter)
-export const adminGetAllContent = async (req, res) => {
+// Add image to content
+export const addImageToContent = async (req, res) => {
   try {
-    const { type, tag, page = 1, limit = 20 } = req.query;
-    const filter = {};
-    if (type) filter.type = type;
-    if (tag) filter.tags = tag;
-    const contents = await Content.find(filter)
-      .skip((page - 1) * limit)
-      .limit(Number(limit))
-      .sort({ createdAt: -1 });
-    const total = await Content.countDocuments(filter);
-    res.status(200).json({ success: true, data: contents, total });
-  } catch (error) {
-    res.status(500).json({ success: false, message: 'Failed to fetch all content', error: error.message });
+    const { contentId } = req.params;
+    const content = await Content.findById(contentId);
+    if (!content) {
+      console.warn('Content not found for adding image:', contentId);
+      return res.status(404).json({ error: 'Content not found' });
+    }
+    if (!req.files || !req.files.length) {
+      console.warn('No image uploaded for content:', contentId);
+      return res.status(400).json({ error: 'No image uploaded' });
+    }
+    for (const file of req.files) {
+      const result = await new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream({ resource_type: 'image' }, (err, result) => {
+          if (err) reject(err);
+          else resolve(result);
+        });
+        stream.end(file.buffer);
+      });
+      content.images.push({
+        url: result.secure_url,
+        public_id: result.public_id,
+        altText: file.originalname,
+      });
+    }
+    await content.save();
+    console.log('Image(s) added to content:', contentId);
+    res.json(content);
+  } catch (err) {
+    console.error('Error adding image to content:', err.message, err.stack);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Delete image from content
+export const deleteImageFromContent = async (req, res) => {
+  try {
+    const { contentId, fileId } = req.params;
+    const content = await Content.findById(contentId);
+    if (!content) {
+      console.warn('Content not found for deleting image:', contentId);
+      return res.status(404).json({ error: 'Content not found' });
+    }
+    const img = content.images.id(fileId);
+    if (!img) {
+      console.warn('Image not found for deletion:', fileId);
+      return res.status(404).json({ error: 'Image not found' });
+    }
+    if (img.public_id) {
+      await cloudinary.uploader.destroy(img.public_id);
+    }
+    img.remove();
+    await content.save();
+    console.log('Image deleted from content:', contentId, 'Image ID:', fileId);
+    res.json(content);
+  } catch (err) {
+    console.error('Error deleting image from content:', err.message, err.stack);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Add file to content (PDF, DOCX, HTML)
+export const addFileToContent = (field) => async (req, res) => {
+  try {
+    const { contentId } = req.params;
+    const content = await Content.findById(contentId);
+    if (!content) {
+      console.warn('Content not found for adding file:', contentId);
+      return res.status(404).json({ error: 'Content not found' });
+    }
+    if (!req.files || !req.files.length) {
+      console.warn('No file uploaded for content:', contentId);
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+    for (const file of req.files) {
+      const fileInfo = await uploadFileToB2(file, field.replace('Files', 's'));
+      content[field].push(fileInfo);
+    }
+    await content.save();
+    console.log(`File(s) added to content: ${contentId}, Field: ${field}`);
+    res.json(content);
+  } catch (err) {
+    console.error('Error adding file to content:', err.message, err.stack);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Delete file from content (PDF, DOCX, HTML)
+export const deleteFileFromContent = (field) => async (req, res) => {
+  try {
+    const { contentId, fileId } = req.params;
+    const content = await Content.findById(contentId);
+    if (!content) {
+      console.warn('Content not found for deleting file:', contentId);
+      return res.status(404).json({ error: 'Content not found' });
+    }
+    const fileDoc = content[field].id(fileId);
+    if (!fileDoc) {
+      console.warn('File not found for deletion:', fileId);
+      return res.status(404).json({ error: 'File not found' });
+    }
+    if (fileDoc.key) {
+      await deleteFileFromB2(fileDoc.key);
+    }
+    fileDoc.remove();
+    await content.save();
+    console.log(`File deleted from content: ${contentId}, Field: ${field}, File ID: ${fileId}`);
+    res.json(content);
+  } catch (err) {
+    console.error('Error deleting file from content:', err.message, err.stack);
+    res.status(500).json({ error: err.message });
   }
 }; 

@@ -4,7 +4,9 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 // MongoDB Connection URI
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/english-club';
+const MONGODB_URI = process.env.MONGODB_URI 
+
+// 'mongodb://localhost:27017/english-club'
 
 // MongoDB Connection Options
 const options = {

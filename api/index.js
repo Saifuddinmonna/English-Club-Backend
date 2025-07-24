@@ -6,23 +6,24 @@ import dotenv from 'dotenv';
 import { createServer } from 'http';
 
 // Import database connection
-import { connectDB } from './config/database.js';
+import { connectDB } from '../config/database.js';
 
 // Import routes
-import userRoutes from './routes/userRoutes.js';
-import commentRoutes from './routes/commentRoutes.js';
-import courseRoutes from './routes/courseRoutes.js';
-import uploadRoutes from './routes/uploadRoutes.js';
-import contentRoutes from './routes/contentRoutes.js';
-import successStoryRoutes from './routes/successStoryRoutes.js';
-import studentProfileRoutes from './routes/studentProfileRoutes.js';
-import teacherProfileRoutes from './routes/teacherProfileRoutes.js';
-import guardianProfileRoutes from './routes/guardianProfileRoutes.js';
-import quizRoutes from './routes/quizRoutes.js';
-import submissionRoutes from './routes/submissionRoutes.js';
+import userRoutes from '../routes/userRoutes.js';
+import commentRoutes from '../routes/commentRoutes.js';
+import courseRoutes from '../routes/courseRoutes.js';
+import uploadRoutes from '../routes/uploadRoutes.js';
+import contentRoutes from '../routes/contentRoutes.js';
+import successStoryRoutes from '../routes/successStoryRoutes.js';
+import studentProfileRoutes from '../routes/studentProfileRoutes.js';
+import teacherProfileRoutes from '../routes/teacherProfileRoutes.js';
+import guardianProfileRoutes from '../routes/guardianProfileRoutes.js';
+import quizRoutes from '../routes/quizRoutes.js';
+import submissionRoutes from '../routes/submissionRoutes.js';
+import categoryRoutes from '../routes/categoryRoutes.js';
 
 // Import verifyFirebaseToken
-import { verifyFirebaseToken } from './middlewares/firebaseAuth.js';
+import { verifyFirebaseToken } from '../middlewares/firebaseAuth.js';
 
 // Load environment variables
 dotenv.config();
@@ -100,6 +101,7 @@ app.use('/api/v1/teacher-profiles', teacherProfileRoutes);
 app.use('/api/v1/guardian-profiles', guardianProfileRoutes);
 app.use('/api/v1/quizzes', quizRoutes);
 app.use('/api/v1/submissions', submissionRoutes);
+app.use('/api/categories', categoryRoutes);
 
 // Redirect /api/upload-image to /api/v1/uploads/image for frontend compatibility
 app.use('/api/upload-image', (req, res, next) => {
@@ -137,8 +139,8 @@ const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
   console.log(`🚀 Server is running on port ${PORT}`);
   console.log(`📱 Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`🌐 Health check: http://localhost:${PORT}/health`);
-  console.log(`🔗 API Base URL: http://localhost:${PORT}/api`);
+  // console.log(`🌐 Health check: http://localhost:${PORT}/health`);
+  // console.log(`🔗 API Base URL: http://localhost:${PORT}/api`);
   // console.log(`👥 Users API: http://localhost:${PORT}/api/users`);
   // console.log(`💬 Comments API: http://localhost:${PORT}/api/comments`);
   // console.log(`🎓 Courses API: http://localhost:${PORT}/api/courses`);

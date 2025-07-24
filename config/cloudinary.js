@@ -110,6 +110,30 @@ const courseThumbnailStorage = new CloudinaryStorage({
   },
 });
 
+// Course image storage - বড় সাইজ
+const courseImageStorage = new CloudinaryStorage({
+  cloudinary: cloudinary,
+  params: {
+    folder: 'course_images',
+    allowed_formats: ['jpg', 'jpeg', 'png'],
+    transformation: [
+      { 
+        width: 800,
+        height: 600,
+        crop: 'limit',
+        quality: 'auto',
+        fetch_format: 'auto'
+      }
+    ],
+    resource_type: "image",
+    public_id: (req, file) => {
+      const timestamp = Date.now();
+      const randomString = Math.random().toString(36).substring(2, 8);
+      return `courseimg_${timestamp}_${randomString}`;
+    }
+  },
+});
+
 // Document storage - PDF এবং documents
 const documentStorage = new CloudinaryStorage({
   cloudinary: cloudinary,
@@ -154,6 +178,7 @@ export {
   profileStorage, 
   contentImageStorage, 
   courseThumbnailStorage, 
+  courseImageStorage,
   documentStorage, 
   videoStorage 
 }; 
