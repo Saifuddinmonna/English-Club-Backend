@@ -28,7 +28,7 @@ export const hasRole = (allowedRoles) => {
 // Specific role middlewares for all supported roles (each only allows its own role)
 export const requireStudent = hasRole('student');
 export const requireSpecialStudent = hasRole('special-student');
-export const requireTeacher = hasRole('teacher');
+export const requireTeacher = hasRole(['teacher', 'admin']);
 export const requireAdmin = hasRole('admin');
 export const requireGuardian = hasRole('guardian');
 

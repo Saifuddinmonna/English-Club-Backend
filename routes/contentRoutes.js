@@ -18,7 +18,8 @@ import {
   requireAdmin,
   requireTeacher,
   requireStudent,
-  requireSpecialStudent
+  requireSpecialStudent,
+  hasRole
 } from '../middlewares/roleAuth.js';
 
 const router = express.Router();
@@ -70,26 +71,18 @@ router.post('/:contentId/images', requireTeacher, upload.array('images', 5), add
 router.delete('/:contentId/images/:fileId', requireTeacher, deleteImageFromContent);
 
 // =========================
-// STUDENT ROUTES (student, teacher, admin)
+// STUDENT/TEACHER/ADMIN ROUTES (student, teacher, admin)
 // =========================
-// Example: Only students, teachers, and admins can add PDF files
-router.post('/:contentId/pdfs', requireStudent, upload.array('pdfFiles', 5), addFileToContent('pdfFiles'));
-router.delete('/:contentId/pdfs/:fileId', requireStudent, deleteFileFromContent('pdfFiles'));
-
-// =========================
-// SPECIAL STUDENT ROUTES (special-student and admin)
-// =========================
-router.post('/:contentId/special', requireSpecialStudent, (req, res) => {
-  res.send('Special student and admin only route');
-});
+router.post('/:contentId/pdfs', hasRole(['student', 'teacher', 'admin']), upload.array('pdfFiles', 5), addFileToContent('pdfFiles'));
+router.delete('/:contentId/pdfs/:fileId', hasRole(['student', 'teacher', 'admin']), deleteFileFromContent('pdfFiles'));
 
 // =========================
 // DOC/HTML FILE ROUTES (teacher and admin)
 // =========================
-router.post('/:contentId/docs', requireTeacher, upload.array('docFiles', 5), addFileToContent('docFiles'));
-router.delete('/:contentId/docs/:fileId', requireTeacher, deleteFileFromContent('docFiles'));
+router.post('/:contentId/docs', hasRole(['teacher', 'admin']), upload.array('docFiles', 5), addFileToContent('docFiles'));
+router.delete('/:contentId/docs/:fileId', hasRole(['teacher', 'admin']), deleteFileFromContent('docFiles'));
 
-router.post('/:contentId/htmls', requireTeacher, upload.array('htmlFiles', 5), addFileToContent('htmlFiles'));
-router.delete('/:contentId/htmls/:fileId', requireTeacher, deleteFileFromContent('htmlFiles'));
+router.post('/:contentId/htmls', hasRole(['teacher', 'admin']), upload.array('htmlFiles', 5), addFileToContent('htmlFiles'));
+router.delete('/:contentId/htmls/:fileId', hasRole(['teacher', 'admin']), deleteFileFromContent('htmlFiles'));
 
 export default router; 

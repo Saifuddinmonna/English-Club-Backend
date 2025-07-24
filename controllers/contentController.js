@@ -349,15 +349,42 @@ export const deleteImageFromContent = async (req, res) => {
     }
     const img = content.images.id(fileId);
     if (!img) {
-      console.warn('Image not found for deletion:', fileId);
-      return res.status(404).json({ error: 'Image not found' });
+      // fallback for any weird case
+      const imgIndex = content.images.findIndex(img =>
+        img._id && img._id.toString() === fileId
+      );
+      if (imgIndex === -1) {
+        return res.status(404).json({ error: 'Image not found' });
+      }
+      // Cloudinary থেকে ডিলিট
+      if (content.images[imgIndex].public_id) {
+        await cloudinary.uploader.destroy(content.images[imgIndex].public_id);
+      }
+      content.images.splice(imgIndex, 1);
+      await content.save();
+      return res.json(content);
+    }
+    if (typeof img.remove !== 'function') {
+      // fallback for non-hydrated subdocument
+      const imgIndex = content.images.findIndex(img =>
+        img._id && img._id.toString() === fileId
+      );
+      if (imgIndex !== -1) {
+        if (content.images[imgIndex].public_id) {
+          await cloudinary.uploader.destroy(content.images[imgIndex].public_id);
+        }
+        content.images.splice(imgIndex, 1);
+        await content.save();
+        return res.json(content);
+      } else {
+        return res.status(404).json({ error: 'Image not found' });
+      }
     }
     if (img.public_id) {
       await cloudinary.uploader.destroy(img.public_id);
     }
     img.remove();
     await content.save();
-    console.log('Image deleted from content:', contentId, 'Image ID:', fileId);
     res.json(content);
   } catch (err) {
     console.error('Error deleting image from content:', err.message, err.stack);
@@ -369,24 +396,26 @@ export const deleteImageFromContent = async (req, res) => {
 export const addFileToContent = (field) => async (req, res) => {
   try {
     const { contentId } = req.params;
+    console.log(`[addFileToContent] [controllers/contentController.js] Called for field=${field}, contentId=${contentId}`);
     const content = await Content.findById(contentId);
     if (!content) {
-      console.warn('Content not found for adding file:', contentId);
+      console.warn(`[addFileToContent] [controllers/contentController.js] Content not found: contentId=${contentId}, field=${field}`);
       return res.status(404).json({ error: 'Content not found' });
     }
     if (!req.files || !req.files.length) {
-      console.warn('No file uploaded for content:', contentId);
+      console.warn(`[addFileToContent] [controllers/contentController.js] No file uploaded: contentId=${contentId}, field=${field}`);
       return res.status(400).json({ error: 'No file uploaded' });
     }
     for (const file of req.files) {
       const fileInfo = await uploadFileToB2(file, field.replace('Files', 's'));
       content[field].push(fileInfo);
+      console.log(`[addFileToContent] [controllers/contentController.js] File added: contentId=${contentId}, field=${field}, fileInfoKey=${fileInfo.key}`);
     }
     await content.save();
-    console.log(`File(s) added to content: ${contentId}, Field: ${field}`);
+    console.log(`[addFileToContent] [controllers/contentController.js] All files added and content saved: contentId=${contentId}, field=${field}`);
     res.json(content);
   } catch (err) {
-    console.error('Error adding file to content:', err.message, err.stack);
+    console.error(`[addFileToContent] [controllers/contentController.js] Error: contentId=${req.params.contentId}, field=${field}`, err.message, err.stack);
     res.status(500).json({ error: err.message });
   }
 };
@@ -395,25 +424,41 @@ export const addFileToContent = (field) => async (req, res) => {
 export const deleteFileFromContent = (field) => async (req, res) => {
   try {
     const { contentId, fileId } = req.params;
+    console.log(`[deleteFileFromContent] [controllers/contentController.js] Called: contentId=${contentId}, field=${field}, fileId=${fileId}`);
     const content = await Content.findById(contentId);
     if (!content) {
-      console.warn('Content not found for deleting file:', contentId);
+      console.warn(`[deleteFileFromContent] [controllers/contentController.js] Content not found: contentId=${contentId}, field=${field}, fileId=${fileId}`);
       return res.status(404).json({ error: 'Content not found' });
     }
     const fileDoc = content[field].id(fileId);
     if (!fileDoc) {
-      console.warn('File not found for deletion:', fileId);
+      console.warn(`[deleteFileFromContent] [controllers/contentController.js] File not found: contentId=${contentId}, field=${field}, fileId=${fileId}`);
       return res.status(404).json({ error: 'File not found' });
     }
     if (fileDoc.key) {
       await deleteFileFromB2(fileDoc.key);
+      console.log(`[deleteFileFromContent] [controllers/contentController.js] Deleted file from B2: key=${fileDoc.key}`);
+    }
+    if (typeof fileDoc.remove !== 'function') {
+      // fallback for non-hydrated subdocument
+      const fileIndex = content[field].findIndex(f => f._id && f._id.toString() === fileId);
+      if (fileIndex !== -1) {
+        console.log(`[deleteFileFromContent] [controllers/contentController.js] Fallback: Splicing file from array: contentId=${contentId}, field=${field}, fileId=${fileId}`);
+        content[field].splice(fileIndex, 1);
+        await content.save();
+        console.log(`[deleteFileFromContent] [controllers/contentController.js] Fallback: File deleted from content: contentId=${contentId}, field=${field}, fileId=${fileId}`);
+        return res.json(content);
+      } else {
+        console.warn(`[deleteFileFromContent] [controllers/contentController.js] Fallback: File not found for deletion: contentId=${contentId}, field=${field}, fileId=${fileId}`);
+        return res.status(404).json({ error: 'File not found' });
+      }
     }
     fileDoc.remove();
     await content.save();
-    console.log(`File deleted from content: ${contentId}, Field: ${field}, File ID: ${fileId}`);
+    console.log(`[deleteFileFromContent] [controllers/contentController.js] File deleted from content: contentId=${contentId}, field=${field}, fileId=${fileId}`);
     res.json(content);
   } catch (err) {
-    console.error('Error deleting file from content:', err.message, err.stack);
+    console.error(`[deleteFileFromContent] [controllers/contentController.js] Error: contentId=${req.params.contentId}, field=${field}, fileId=${req.params.fileId}`, err.message, err.stack);
     res.status(500).json({ error: err.message });
   }
 }; 

@@ -5,6 +5,14 @@ import slugify from 'slugify';
 import sanitizeHtml from 'sanitize-html';
 import { sanitizeOptions } from '../utils/sanitizerOptions.js';
 
+// Define image subdocument schema
+export const imageSchema = new mongoose.Schema({
+  url: { type: String },
+  public_id: { type: String },
+  altText: { type: String },
+  caption: { type: String }
+}, { _id: true });
+
 // Define the schema for Content documents
 const contentSchema = new mongoose.Schema({
   // Basic Information
@@ -46,14 +54,7 @@ const contentSchema = new mongoose.Schema({
   isCopyable: { type: Boolean, default: false }, // Can be copied
 
   // File Upload Section
-  images: [
-    {
-      url: { type: String }, // Image URL
-      public_id: { type: String }, // Cloudinary public ID (for deletion)
-      altText: { type: String }, // Alternative text for accessibility
-      caption: { type: String } // Image caption
-    }
-  ],
+  images: [imageSchema],
   pdfFiles: [
     {
       url: { type: String }, // PDF file URL
