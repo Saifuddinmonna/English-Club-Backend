@@ -11,6 +11,7 @@ import upload, {
   videoUpload,
   courseImageUpload
 } from '../middlewares/upload.js';
+import { getSignedDownloadUrl } from '../utils/backblaze.js';
 
 const router = express.Router();
 
@@ -87,5 +88,20 @@ router.post(
   courseImageUpload.array('images', 10), // up to 10 images
   handleUnifiedUpload // or a new handler if you want
 );
+
+// Endpoint to get signed download URL for a private Backblaze B2 file
+router.get('/signed-url', async (req, res) => {
+  try {
+    const { key } = req.query;
+    if (!key) return res.status(400).json({ error: 'File key required' });
+
+    // (Optional) User authentication/authorization check here
+
+    const url = await getSignedDownloadUrl(key);
+    res.json({ url });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to generate signed URL', details: err.message });
+  }
+});
 
 export default router; 

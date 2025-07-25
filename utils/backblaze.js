@@ -14,10 +14,18 @@ export async function authorizeB2() {
   await b2.authorize();
 }
 
+// Utility to sanitize file names for safe B2 storage
+// This function must only single-encode (never double-encode) so that B2 and database always match
+function sanitizeFileName(originalName) {
+  // Only encodeURIComponent, no double encoding
+  return encodeURIComponent(originalName);
+}
+
 // Upload a file to Backblaze B2
 export async function uploadFileToB2(file, folder = '') {
   await authorizeB2();
-  const fileName = `${folder}/${Date.now()}_${file.originalname}`;
+  const safeName = sanitizeFileName(file.originalname);
+  const fileName = `${folder}/${Date.now()}_${safeName}`;
   const uploadUrl = await b2.getUploadUrl({ bucketId });
   await b2.uploadFile({
     uploadUrl: uploadUrl.data.uploadUrl,
@@ -47,4 +55,27 @@ export async function deleteFileFromB2(key) {
   if (fileId) {
     await b2.deleteFileVersion({ fileName: key, fileId });
   }
+}
+
+// Normalize file key for B2 (handle spaces, +, and encoding issues)
+function normalizeB2Key(key) {
+  // If key contains spaces but not +, try replacing spaces with +
+  if (key.includes(' ')) {
+    return key.replace(/ /g, '+');
+  }
+  return key;
+}
+
+// Generate signed (download authorization) URL for a private file
+export async function getSignedDownloadUrl(key, validSeconds = 300) {
+  await authorizeB2();
+  // Normalize key for B2
+  const normalizedKey = normalizeB2Key(key);
+  const { data } = await b2.getDownloadAuthorization({
+    bucketId,
+    fileNamePrefix: normalizedKey,
+    validDurationInSeconds: validSeconds,
+  });
+  // Construct the download URL
+  return `https://f000.backblazeb2.com/file/${bucketName}/${normalizedKey}?Authorization=${data.authorizationToken}`;
 } 
