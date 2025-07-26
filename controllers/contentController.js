@@ -1,7 +1,32 @@
 import Content from '../models/Content.js';
 import { cloudinary } from '../config/cloudinary.js';
-import { uploadFileToB2, deleteFileFromB2 } from '../utils/backblaze.js';
+import { uploadFileToB2, deleteFileFromB2, getFileByFileIdAndName } from '../utils/backblaze.js';
 import mongoose from 'mongoose';
+
+// Helper function to generate file access URLs for content
+const generateFileAccessUrls = async (content) => {
+  const fileFields = ['pdfFiles', 'docFiles', 'htmlFiles'];
+  
+  for (const field of fileFields) {
+    if (content[field] && content[field].length > 0) {
+      for (const file of content[field]) {
+        if (file.fileId && file.originalFileName) {
+          try {
+            const fileAccess = await getFileByFileIdAndName(file.fileId, file.originalFileName);
+            if (fileAccess.success) {
+              file.downloadUrl = fileAccess.downloadUrl;
+              file.accessExpiresAt = new Date(Date.now() + (fileAccess.validSeconds || 300) * 1000);
+            }
+          } catch (error) {
+            console.error(`Error generating access URL for file ${file.fileId}:`, error);
+          }
+        }
+      }
+    }
+  }
+  
+  return content;
+};
 
 // Create new content (text + files)
 export const createContent = async (req, res) => {
@@ -44,7 +69,16 @@ export const createContent = async (req, res) => {
         contentData[field] = [];
         for (const file of req.files[field]) {
           const fileInfo = await uploadFileToB2(file, folder);
-          contentData[field].push(fileInfo);
+          // Save Backblaze file ID and original name for private bucket access
+          contentData[field].push({
+            ...fileInfo,
+            fileId: fileInfo.fileId,           // Backblaze File ID for private access
+            originalFileName: fileInfo.title,  // Original file name for frontend
+            fileName: fileInfo.fileName,       // Backblaze file name
+            contentLength: fileInfo.contentLength,
+            contentType: fileInfo.contentType,
+            uploadTimestamp: fileInfo.uploadTimestamp
+          });
         }
       }
     }
@@ -96,8 +130,12 @@ export const getContentById = async (req, res) => {
       console.warn('Content not found for ID:', req.params.id);
       return res.status(404).json({ error: 'Content not found' });
     }
+    
+    // Generate file access URLs for private bucket files
+    const contentWithFileUrls = await generateFileAccessUrls(content);
+    
     console.log('Content found for ID:', req.params.id);
-    res.json(content);
+    res.json(contentWithFileUrls);
   } catch (err) {
     console.error('Error fetching content by ID:', req.params.id, err.message, err.stack);
     res.status(500).json({ error: err.message });
@@ -251,7 +289,16 @@ export const updateContentTextMultipart = async (req, res) => {
       if (req.files && req.files[field]) {
         for (const file of req.files[field]) {
           const fileInfo = await uploadFileToB2(file, folder);
-          content[field].push(fileInfo);
+          // Save Backblaze file ID and original name for private bucket access
+          content[field].push({
+            ...fileInfo,
+            fileId: fileInfo.fileId,           // Backblaze File ID for private access
+            originalFileName: fileInfo.title,  // Original file name for frontend
+            fileName: fileInfo.fileName,       // Backblaze file name
+            contentLength: fileInfo.contentLength,
+            contentType: fileInfo.contentType,
+            uploadTimestamp: fileInfo.uploadTimestamp
+          });
         }
       }
     }
@@ -282,13 +329,25 @@ export const deleteContent = async (req, res) => {
         }
       }
     }
-    // Delete files from Backblaze
+    // Delete files from Backblaze using file ID
     const fileFields = ['pdfFiles', 'docFiles', 'htmlFiles'];
     for (const field of fileFields) {
       if (content[field] && content[field].length) {
         for (const file of content[field]) {
-          if (file.key) {
-            await deleteFileFromB2(file.key);
+          // Use fileId for deletion (more reliable than key)
+          if (file.fileId) {
+            try {
+              await deleteFileFromB2(file.fileId);
+            } catch (error) {
+              console.error(`Error deleting file ${file.fileId}:`, error);
+            }
+          } else if (file.key) {
+            // Fallback to key if fileId not available
+            try {
+              await deleteFileFromB2(file.key);
+            } catch (error) {
+              console.error(`Error deleting file with key ${file.key}:`, error);
+            }
           }
         }
       }
@@ -408,8 +467,18 @@ export const addFileToContent = (field) => async (req, res) => {
     }
     for (const file of req.files) {
       const fileInfo = await uploadFileToB2(file, field.replace('Files', 's'));
-      content[field].push(fileInfo);
-      console.log(`[addFileToContent] [controllers/contentController.js] File added: contentId=${contentId}, field=${field}, fileInfoKey=${fileInfo.key}`);
+      // Save Backblaze file ID and original name for private bucket access
+      const fileData = {
+        ...fileInfo,
+        fileId: fileInfo.fileId,           // Backblaze File ID for private access
+        originalFileName: fileInfo.title,  // Original file name for frontend
+        fileName: fileInfo.fileName,       // Backblaze file name
+        contentLength: fileInfo.contentLength,
+        contentType: fileInfo.contentType,
+        uploadTimestamp: fileInfo.uploadTimestamp
+      };
+      content[field].push(fileData);
+      console.log(`[addFileToContent] [controllers/contentController.js] File added: contentId=${contentId}, field=${field}, fileId=${fileInfo.fileId}, originalFileName=${fileInfo.title}`);
     }
     await content.save();
     console.log(`[addFileToContent] [controllers/contentController.js] All files added and content saved: contentId=${contentId}, field=${field}`);
@@ -435,7 +504,12 @@ export const deleteFileFromContent = (field) => async (req, res) => {
       console.warn(`[deleteFileFromContent] [controllers/contentController.js] File not found: contentId=${contentId}, field=${field}, fileId=${fileId}`);
       return res.status(404).json({ error: 'File not found' });
     }
-    if (fileDoc.key) {
+    // Use fileId for deletion (more reliable than key)
+    if (fileDoc.fileId) {
+      await deleteFileFromB2(fileDoc.fileId);
+      console.log(`[deleteFileFromContent] [controllers/contentController.js] Deleted file from B2: fileId=${fileDoc.fileId}`);
+    } else if (fileDoc.key) {
+      // Fallback to key if fileId not available
       await deleteFileFromB2(fileDoc.key);
       console.log(`[deleteFileFromContent] [controllers/contentController.js] Deleted file from B2: key=${fileDoc.key}`);
     }

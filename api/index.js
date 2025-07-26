@@ -21,6 +21,7 @@ import guardianProfileRoutes from '../routes/guardianProfileRoutes.js';
 import quizRoutes from '../routes/quizRoutes.js';
 import submissionRoutes from '../routes/submissionRoutes.js';
 import categoryRoutes from '../routes/categoryRoutes.js';
+import fileAccessRoutes from '../routes/fileAccessRoutes.js';
 
 // Import verifyFirebaseToken
 import { verifyFirebaseToken } from '../middlewares/firebaseAuth.js';
@@ -110,6 +111,7 @@ app.use('/api/v1/guardian-profiles', guardianProfileRoutes);
 app.use('/api/v1/quizzes', quizRoutes);
 app.use('/api/v1/submissions', submissionRoutes);
 app.use('/api/categories', categoryRoutes);
+app.use('/api/v1/files', fileAccessRoutes);
 
 // Redirect /api/upload-image to /api/v1/uploads/image for frontend compatibility
 app.use('/api/upload-image', (req, res, next) => {
