@@ -13,7 +13,8 @@ import {
   updateMyProfile,
   updateProfilePicture
 } from '../controllers/userController.js';
-import { verifyFirebaseToken } from '../middlewares/firebaseAuth.js';
+import { verifyFirebaseToken, verifyFirebaseTokenOnly } from '../middlewares/firebaseAuth.js';
+import { requireAdmin } from '../middlewares/roleAuth.js';
 import multer from 'multer';
 // import { profileStorage } from '../config/cloudinary.js';
 import { profileUpload } from '../middlewares/upload.js';
@@ -35,15 +36,17 @@ router.get('/me', verifyFirebaseToken, logRoute, getMyProfile);
 router.put('/me/profile', logRoute, updateMyProfile);
 router.patch('/me/profile-picture', logRoute, profileUpload .single('profilePicture'), updateProfilePicture);
 
-// Admin operations
-router.get('/', logRoute, getUsers);
-router.post('/',logRoute,profileUpload.single('profilePicture'),  createUser);
-router.get('/:id', logRoute, getUserById);
-router.put('/:id', logRoute, updateUser);
-router.delete('/:id', logRoute, deleteUser);
-router.patch('/:userId/approve', logRoute, approveUserRole);
-router.patch('/:userId/update-role', logRoute, updateUserRole);
-router.patch('/:userId/suspend', logRoute, suspendUser);
-router.patch('/:userId/activate', logRoute, reactivateUser);
+// Signup: needs a valid Firebase token, but the user does not exist in MongoDB yet
+router.post('/', verifyFirebaseTokenOnly, logRoute, profileUpload.single('profilePicture'), createUser);
 
-export default router; 
+// Admin operations (global auth middleware has already set req.user)
+router.get('/', logRoute, requireAdmin, getUsers);
+router.get('/:id', logRoute, getUserById);
+router.put('/:id', logRoute, requireAdmin, updateUser);
+router.delete('/:id', logRoute, requireAdmin, deleteUser);
+router.patch('/:userId/approve', logRoute, requireAdmin, approveUserRole);
+router.patch('/:userId/update-role', logRoute, requireAdmin, updateUserRole);
+router.patch('/:userId/suspend', logRoute, requireAdmin, suspendUser);
+router.patch('/:userId/activate', logRoute, requireAdmin, reactivateUser);
+
+export default router;

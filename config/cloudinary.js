@@ -52,15 +52,12 @@ const profileStorage = new CloudinaryStorage({
     resource_type: "image",
    
     public_id: (req, file) => {
-      console.log('req.file from content image storage', req.file,file);
       const timestamp = Date.now();
       const randomString = Math.random().toString(36).substring(2, 6);
-      console.log( "consile log from profile staorage uplosd ",randomString);
       return `p_${timestamp}_${randomString}`;
     }
   },
 });
-console.log("profileStorage",profileStorage)
 // Content image storage - মাঝারি সাইজ
 const contentImageStorage = new CloudinaryStorage({
   cloudinary: cloudinary,
@@ -78,7 +75,6 @@ const contentImageStorage = new CloudinaryStorage({
     ],
     resource_type: "image",
     public_id: (req, file) => {
-      console.log('req.file from content image storage', req.file,file);
       const timestamp = Date.now();
       const randomString = Math.random().toString(36).substring(2, 8);
       return `content_${timestamp}_${randomString}`;

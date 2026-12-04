@@ -28,7 +28,7 @@ const router = express.Router();
 // PUBLIC ROUTES
 // =========================
 router.get('/', getAllContents);
-router.get('/:id', getContentById);
+router.get('/:id([0-9a-fA-F]{24})', getContentById);
 router.get('/:slug', getContentBySlug);
 
 // =========================

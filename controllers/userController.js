@@ -61,7 +61,6 @@ export const getUsers = async (req, res) => {
 export const createUser = async (req, res) => {
   try {
     const { 
-      firebaseUid, 
       firstName,
       lastName,
       name, // Keep for backward compatibility
@@ -70,9 +69,10 @@ export const createUser = async (req, res) => {
       intendedRole,
       profileData, 
       profilePicture,
-      profilePictureUrl, // Add this field
-      isAdmin // optional
+      profilePictureUrl // Add this field
     } = req.body;
+    // Take UID from the verified Firebase token, never trust the body
+    const firebaseUid = req.firebaseUid || req.body.firebaseUid;
     console.log('req.file for checking file typereq.file.name:', req.file);
     console.log("this is the body of data which come from the frontend",req.body);
     // Combine firstName and lastName into name, or use existing name
@@ -113,13 +113,12 @@ export const createUser = async (req, res) => {
     // role ফিল্ড এখানে সেট করা হবে না, শুধু intendedRole
     const user = new User({ 
       firebaseUid, 
-      name, 
+      name: fullName, 
       email, 
       phone, 
       intendedRole,
       profilePicture: finalProfilePicture || '',
-      isAdmin: isAdmin || false, // optional
-      amar_name: "my name is munna ",
+      isAdmin: false // never allow self-assigned admin on signup
     });
     
     await user.save();

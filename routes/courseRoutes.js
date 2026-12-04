@@ -21,6 +21,9 @@ const router = express.Router();
 // সব কোর্স পাওয়া (পেজিনেশন, ফিল্টারিং, সার্চ সহ)
 router.get('/', getAllCourses);
 
+// ইনস্ট্রাক্টরের নিজের কোর্স (অবশ্যই /:courseId এর আগে থাকতে হবে)
+router.get('/my/courses', requireTeacher, getMyCourses);
+
 // একটি কোর্সের বিস্তারিত তথ্য পাওয়া
 router.get('/:courseId', getCourseById);
 
@@ -28,8 +31,6 @@ router.get('/:courseId', getCourseById);
 // নতুন কোর্স তৈরি করা (শুধু teacher এবং admin)
 router.post('/', requireTeacher, createCourse);
 
-// ইনস্ট্রাক্টরের নিজের কোর্সগুলো পাওয়া (শুধু teacher এবং admin)
-router.get('/my/courses', requireTeacher, getMyCourses);
 
 // কোর্স আপডেট করা (শুধু কোর্সের ইনস্ট্রাক্টর বা admin)
 router.put('/:courseId', requireTeacher, requireCourseOwnership, updateCourse);

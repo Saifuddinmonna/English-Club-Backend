@@ -8,38 +8,44 @@ const MONGODB_URI = process.env.MONGODB_URI
 
 // 'mongodb://localhost:27017/english-club'
 
-// MongoDB Connection Options
+// MongoDB Connection Options (useNewUrlParser/useUnifiedTopology are deprecated no-ops in Mongoose 8)
 const options = {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-  serverSelectionTimeoutMS: 5000, // Timeout after 5s instead of 30s
-  socketTimeoutMS: 45000, // Close sockets after 45s of inactivity
+  serverSelectionTimeoutMS: 5000,
+  socketTimeoutMS: 45000,
   family: 4 // Use IPv4, skip trying IPv6
 };
 
-// Connect to MongoDB
+let connectingPromise = null;
+
+// Connect to MongoDB (safe to call many times, e.g. on Vercel serverless)
 const connectDB = async () => {
-  try {
-    const conn = await mongoose.connect(MONGODB_URI, options);
-    
-    console.log('✅ MongoDB Connected Successfully');
-    console.log(`📊 Database: ${conn.connection.name}`);
-    console.log(`🔗 Host: ${conn.connection.host}`);
-    console.log(`🚀 Port: ${conn.connection.port}`);
-    
-    return conn;
-  } catch (error) {
-    console.error('❌ MongoDB Connection Error:', error.message);
-    console.log('💡 Make sure MongoDB is running on port 27017');
-    
-    // Retry connection after 5 seconds
-    setTimeout(() => {
-      console.log('🔄 Retrying MongoDB connection...');
-      connectDB();
-    }, 5000);
-    
-    throw error;
+  if (mongoose.connection.readyState === 1) return mongoose.connection;
+  if (connectingPromise) return connectingPromise;
+
+  if (!MONGODB_URI) {
+    console.error('❌ MONGODB_URI is not set. Add it to your .env / Vercel environment variables.');
+    return null;
   }
+
+  connectingPromise = mongoose
+    .connect(MONGODB_URI, options)
+    .then((conn) => {
+      console.log('✅ MongoDB Connected Successfully');
+      console.log(`📊 Database: ${conn.connection.name}`);
+      return conn.connection;
+    })
+    .catch((error) => {
+      // Do NOT rethrow: an unhandled rejection would crash the whole server
+      console.error('❌ MongoDB Connection Error:', error.message);
+      connectingPromise = null;
+      setTimeout(() => {
+        console.log('🔄 Retrying MongoDB connection...');
+        connectDB();
+      }, 5000);
+      return null;
+    });
+
+  return connectingPromise;
 };
 
 // Handle MongoDB connection events
