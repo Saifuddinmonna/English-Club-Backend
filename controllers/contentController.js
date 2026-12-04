@@ -1,6 +1,6 @@
 import Content from '../models/Content.js';
 import { cloudinary } from '../config/cloudinary.js';
-import { uploadFileToB2, deleteFileFromB2, getFileByFileIdAndName } from '../utils/backblaze.js';
+import { uploadFileToB2, deleteFileFromB2, getFileByFileIdAndName, getDirectFileAccess } from '../utils/backblaze.js';
 import mongoose from 'mongoose';
 
 // Helper function to generate file access URLs for content
@@ -10,15 +10,38 @@ const generateFileAccessUrls = async (content) => {
   for (const field of fileFields) {
     if (content[field] && content[field].length > 0) {
       for (const file of content[field]) {
-        if (file.fileId && file.originalFileName) {
+        if (file.fileId && file.title) {
           try {
-            const fileAccess = await getFileByFileIdAndName(file.fileId, file.originalFileName);
-            if (fileAccess.success) {
-              file.downloadUrl = fileAccess.downloadUrl;
-              file.accessExpiresAt = new Date(Date.now() + (fileAccess.validSeconds || 300) * 1000);
+            // Always generate proxy URL first (most reliable)
+            const proxyUrl = `${process.env.BACKEND_URL || 'http://localhost:5000'}/v1/backblaze/proxy-download?fileId=${file.fileId}&originalFileName=${encodeURIComponent(file.title)}`;
+            
+            file.downloadUrl = proxyUrl;
+            file.proxyUrl = proxyUrl; // Add proxy URL for frontend
+            file.accessExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+            file.originalFileName = file.title;
+            
+            console.log(`✅ [Content] Generated proxy URL for ${file.title}: ${proxyUrl}`);
+            
+            // Also try to generate Backblaze URL as fallback (but don't fail if it doesn't work)
+            try {
+              if (process.env.B2_KEY_ID && process.env.B2_APP_KEY) {
+                const fileAccess = await getDirectFileAccess(file.fileId, file.title, 3600);
+                if (fileAccess.success) {
+                  file.backblazeUrl = fileAccess.downloadUrl;
+                  console.log(`✅ [Content] Generated Backblaze URL for ${file.title}`);
+                }
+              }
+            } catch (backblazeError) {
+              console.log(`⚠️ [Content] Backblaze URL generation failed for ${file.title} (using proxy only):`, backblazeError.message);
             }
+            
           } catch (error) {
-            console.error(`Error generating access URL for file ${file.fileId}:`, error);
+            console.error(`❌ [Content] Error generating proxy URL for file ${file.fileId}:`, error);
+            
+            // Even if proxy URL generation fails, set basic properties
+            file.originalFileName = file.title;
+            file.accessExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+            console.log(`⚠️ [Content] Using fallback for ${file.title}`);
           }
         }
       }
@@ -26,6 +49,26 @@ const generateFileAccessUrls = async (content) => {
   }
   
   return content;
+};
+
+// Helper function to upload file to Backblaze and return file info
+const uploadFileToBackblaze = async (file, folder) => {
+  try {
+    const fileInfo = await uploadFileToB2(file, folder);
+    return {
+      url: fileInfo.url,
+      title: fileInfo.title,
+      key: fileInfo.key,
+      fileId: fileInfo.fileId,           // Backblaze File ID for private access
+      fileName: fileInfo.fileName,       // Backblaze file name
+      contentLength: fileInfo.contentLength,
+      contentType: fileInfo.contentType,
+      uploadTimestamp: fileInfo.uploadTimestamp
+    };
+  } catch (error) {
+    console.error('Error uploading file to Backblaze:', error);
+    throw error;
+  }
 };
 
 // Create new content (text + files)
@@ -58,38 +101,47 @@ export const createContent = async (req, res) => {
       }
     }
 
-    // Handle PDF, DOCX, HTML files (Backblaze)
+    // Handle PDF, DOCX, HTML files (Backblaze B2)
     const fileTypes = [
       { field: 'pdfFiles', folder: 'pdfs' },
       { field: 'docFiles', folder: 'docs' },
       { field: 'htmlFiles', folder: 'htmls' },
     ];
+    
     for (const { field, folder } of fileTypes) {
       if (req.files && req.files[field]) {
         contentData[field] = [];
         for (const file of req.files[field]) {
-          const fileInfo = await uploadFileToB2(file, folder);
-          // Save Backblaze file ID and original name for private bucket access
-          contentData[field].push({
-            ...fileInfo,
-            fileId: fileInfo.fileId,           // Backblaze File ID for private access
-            originalFileName: fileInfo.title,  // Original file name for frontend
-            fileName: fileInfo.fileName,       // Backblaze file name
-            contentLength: fileInfo.contentLength,
-            contentType: fileInfo.contentType,
-            uploadTimestamp: fileInfo.uploadTimestamp
-          });
+          try {
+            const fileInfo = await uploadFileToBackblaze(file, folder);
+            contentData[field].push(fileInfo);
+            console.log(`✅ File uploaded to Backblaze: ${fileInfo.title} (ID: ${fileInfo.fileId})`);
+          } catch (error) {
+            console.error(`❌ Failed to upload file ${file.originalname}:`, error);
+            // Continue with other files even if one fails
+          }
         }
       }
     }
 
     const content = new Content(contentData);
     await content.save();
-    console.log('Content created successfully:', content._id);
-    res.status(201).json(content);
+    
+    // Generate access URLs for the created content
+    const contentWithUrls = await generateFileAccessUrls(content);
+    
+    console.log('✅ Content created successfully:', content._id);
+    res.status(201).json({
+      success: true,
+      message: 'Content created successfully',
+      data: contentWithUrls
+    });
   } catch (err) {
-    console.error('Error creating content:', err.message, err.stack);
-    res.status(500).json({ error: err.message });
+    console.error('❌ Error creating content:', err.message, err.stack);
+    res.status(500).json({ 
+      success: false,
+      error: err.message 
+    });
   }
 };
 
@@ -97,27 +149,53 @@ export const createContent = async (req, res) => {
 export const getAllContents = async (req, res) => {
   try {
     const contents = await Content.find({ visibility: 'public' }).populate('author categories');
-    console.log('Fetched all public contents. Count:', contents.length);
-    res.json(contents);
+    
+    // Generate file access URLs for all contents
+    const contentsWithUrls = await Promise.all(
+      contents.map(async (content) => {
+        return await generateFileAccessUrls(content);
+      })
+    );
+    
+    console.log('✅ Fetched all public contents. Count:', contentsWithUrls.length);
+    res.json({
+      success: true,
+      count: contentsWithUrls.length,
+      data: contentsWithUrls
+    });
   } catch (err) {
-    console.error('Error fetching all contents:', err.message, err.stack);
-    res.status(500).json({ error: err.message });
+    console.error('❌ Error fetching all contents:', err.message, err.stack);
+    res.status(500).json({ 
+      success: false,
+      error: err.message 
+    });
   }
 };
 
 // Get content by slug
 export const getContentBySlug = async (req, res) => {
   try {
-    const content = await Content.findOne({ slug: req.params.slug, visibility: 'public' }).populate('author categories');
+    console.log('Fetching content by slug:', req.params.slug);
+    const content = await Content.findOne({ slug: req.params.slug }).populate('author categories');
     if (!content) {
       console.warn('Content not found for slug:', req.params.slug);
       return res.status(404).json({ error: 'Content not found' });
     }
-    console.log('Fetched content by slug:', req.params.slug);
-    res.json(content);
+    
+    // Generate file access URLs for private bucket files
+    const contentWithFileUrls = await generateFileAccessUrls(content);
+    
+    console.log('✅ Content found for slug:', req.params.slug);
+    res.json({
+      success: true,
+      data: contentWithFileUrls
+    });
   } catch (err) {
-    console.error('Error fetching content by slug:', err.message, err.stack);
-    res.status(500).json({ error: err.message });
+    console.error('❌ Error fetching content by slug:', req.params.slug, err.message, err.stack);
+    res.status(500).json({ 
+      success: false,
+      error: err.message 
+    });
   }
 };
 
@@ -456,36 +534,48 @@ export const addFileToContent = (field) => async (req, res) => {
   try {
     const { contentId } = req.params;
     console.log(`[addFileToContent] [controllers/contentController.js] Called for field=${field}, contentId=${contentId}`);
+    
     const content = await Content.findById(contentId);
     if (!content) {
       console.warn(`[addFileToContent] [controllers/contentController.js] Content not found: contentId=${contentId}, field=${field}`);
       return res.status(404).json({ error: 'Content not found' });
     }
+    
     if (!req.files || !req.files.length) {
       console.warn(`[addFileToContent] [controllers/contentController.js] No file uploaded: contentId=${contentId}, field=${field}`);
       return res.status(400).json({ error: 'No file uploaded' });
     }
+    
+    const folder = field.replace('Files', 's'); // pdfFiles -> pdfs, docFiles -> docs, etc.
+    
     for (const file of req.files) {
-      const fileInfo = await uploadFileToB2(file, field.replace('Files', 's'));
-      // Save Backblaze file ID and original name for private bucket access
-      const fileData = {
-        ...fileInfo,
-        fileId: fileInfo.fileId,           // Backblaze File ID for private access
-        originalFileName: fileInfo.title,  // Original file name for frontend
-        fileName: fileInfo.fileName,       // Backblaze file name
-        contentLength: fileInfo.contentLength,
-        contentType: fileInfo.contentType,
-        uploadTimestamp: fileInfo.uploadTimestamp
-      };
-      content[field].push(fileData);
-      console.log(`[addFileToContent] [controllers/contentController.js] File added: contentId=${contentId}, field=${field}, fileId=${fileInfo.fileId}, originalFileName=${fileInfo.title}`);
+      try {
+        const fileInfo = await uploadFileToBackblaze(file, folder);
+        content[field].push(fileInfo);
+        console.log(`✅ File added to content: ${fileInfo.title} (ID: ${fileInfo.fileId})`);
+      } catch (error) {
+        console.error(`❌ Failed to upload file ${file.originalname}:`, error);
+        // Continue with other files even if one fails
+      }
     }
+    
     await content.save();
-    console.log(`[addFileToContent] [controllers/contentController.js] All files added and content saved: contentId=${contentId}, field=${field}`);
-    res.json(content);
+    
+    // Generate access URLs for the updated content
+    const contentWithUrls = await generateFileAccessUrls(content);
+    
+    console.log(`✅ All files added and content saved: contentId=${contentId}, field=${field}`);
+    res.json({
+      success: true,
+      message: 'Files added successfully',
+      data: contentWithUrls
+    });
   } catch (err) {
-    console.error(`[addFileToContent] [controllers/contentController.js] Error: contentId=${req.params.contentId}, field=${field}`, err.message, err.stack);
-    res.status(500).json({ error: err.message });
+    console.error(`❌ [addFileToContent] Error: contentId=${req.params.contentId}, field=${field}`, err.message, err.stack);
+    res.status(500).json({ 
+      success: false,
+      error: err.message 
+    });
   }
 };
 

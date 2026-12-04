@@ -61,6 +61,25 @@ router.put(
   ]),
   updateContentTextMultipart
 );
+
+// JSON update route (for text-only updates)
+router.put('/:contentId/json', requireAdmin, updateContentText);
+
+// Test route for multipart upload
+router.post('/:contentId/test-upload', requireAdmin, memoryUpload.fields([
+  { name: 'images', maxCount: 10 },
+  { name: 'pdfFiles', maxCount: 5 },
+  { name: 'docFiles', maxCount: 5 },
+  { name: 'htmlFiles', maxCount: 5 }
+]), (req, res) => {
+  console.log('Files received:', req.files);
+  res.json({
+    success: true,
+    message: 'Multipart upload test successful',
+    files: req.files
+  });
+});
+
 router.delete('/:contentId', requireAdmin, deleteContent);
 
 // =========================

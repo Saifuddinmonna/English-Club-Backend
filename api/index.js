@@ -7,7 +7,7 @@ import { createServer } from 'http';
 
 // Import database connection
 import { connectDB } from '../config/database.js';
-
+                            
 // Import routes
 import userRoutes from '../routes/userRoutes.js';
 import commentRoutes from '../routes/commentRoutes.js';
@@ -22,6 +22,7 @@ import quizRoutes from '../routes/quizRoutes.js';
 import submissionRoutes from '../routes/submissionRoutes.js';
 import categoryRoutes from '../routes/categoryRoutes.js';
 import fileAccessRoutes from '../routes/fileAccessRoutes.js';
+import backblazeRoutes from '../routes/backblazeRoutes.js';
 
 // Import verifyFirebaseToken
 import { verifyFirebaseToken } from '../middlewares/firebaseAuth.js';
@@ -38,6 +39,7 @@ app.use(helmet());
 app.use(cors({
   origin: [
     'http://localhost:3000',
+    'http://localhost:3000/',
     'http://localhost:5173',
     'http://127.0.0.1:3000',
     'http://127.0.0.1:5173'
@@ -95,6 +97,14 @@ app.use((req, res, next) => {
   if (req.path === '/' || req.path === '/health') {
     return next();
   }
+  // Allow proxy file download without authentication
+  if (req.path === '/api/v1/backblaze/proxy-download') {
+    return next();
+  }
+  // Allow DOCX conversion without authentication
+  if (req.path === '/api/v1/backblaze/convert-docx') {
+    return next();
+  }
   return verifyFirebaseToken(req, res, next);
 });
 
@@ -112,6 +122,120 @@ app.use('/api/v1/quizzes', quizRoutes);
 app.use('/api/v1/submissions', submissionRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/v1/files', fileAccessRoutes);
+app.use('/api/v1/backblaze', backblazeRoutes);
+
+// Proxy file download endpoint (no authentication required)
+app.get('/api/v1/backblaze/proxy-download', async (req, res) => {
+  try {
+    const { fileId, originalFileName } = req.query;
+    
+    if (!fileId || !originalFileName) {
+      return res.status(400).json({
+        success: false,
+        message: 'File ID and original file name are required'
+      });
+    }
+
+    // Import the function dynamically to avoid circular dependencies
+    const { getFileStream } = await import('../utils/backblaze.js');
+    const fileData = await getFileStream(fileId, originalFileName);
+    
+    if (!fileData.success) {
+      return res.status(404).json({
+        success: false,
+        message: fileData.message || 'File not found'
+      });
+    }
+
+    // Set appropriate headers
+    res.setHeader('Content-Type', fileData.contentType);
+    res.setHeader('Content-Length', fileData.contentLength);
+    res.setHeader('Content-Disposition', `inline; filename="${originalFileName}"`);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+    // Stream the file
+    fileData.stream.pipe(res);
+
+  } catch (error) {
+    console.error('Proxy file download error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+      error: error.message
+    });
+  }
+});
+
+// Convert DOCX file to HTML endpoint (no authentication required)
+app.get('/api/v1/backblaze/convert-docx', async (req, res) => {
+  try {
+    const { fileId, originalFileName } = req.query;
+    
+    if (!fileId || !originalFileName) {
+      return res.status(400).json({
+        success: false,
+        message: 'File ID and original file name are required'
+      });
+    }
+
+    // Import the function dynamically to avoid circular dependencies
+    const { getFileStream } = await import('../utils/backblaze.js');
+    const fileData = await getFileStream(fileId, originalFileName);
+    
+    if (!fileData.success) {
+      return res.status(404).json({
+        success: false,
+        message: fileData.message || 'File not found'
+      });
+    }
+
+    // Check if it's a DOCX file
+    if (!fileData.contentType.includes('docx') && !originalFileName.toLowerCase().endsWith('.docx')) {
+      return res.status(400).json({
+        success: false,
+        message: 'File is not a DOCX file'
+      });
+    }
+
+    // Convert stream to buffer
+    const chunks = [];
+    for await (const chunk of fileData.stream) {
+      chunks.push(chunk);
+    }
+    const buffer = Buffer.concat(chunks);
+
+    // Convert DOCX to HTML using mammoth
+    const mammoth = await import('mammoth');
+    const result = await mammoth.default.convertToHtml({ buffer });
+
+    // Set appropriate headers
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+    res.json({
+      success: true,
+      data: {
+        html: result.value,
+        messages: result.messages,
+        originalFileName: originalFileName,
+        fileId: fileId
+      }
+    });
+
+  } catch (error) {
+    console.error('DOCX conversion error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to convert DOCX file',
+      error: error.message
+    });
+  }
+});
 
 // Redirect /api/upload-image to /api/v1/uploads/image for frontend compatibility
 app.use('/api/upload-image', (req, res, next) => {
@@ -124,6 +248,49 @@ app.use('/api/upload', (req, res, next) => {
   req.url = '/api/v1/uploads/unified';
   next();
 }, uploadRoutes);
+
+// Redirect content update routes for frontend compatibility
+app.use('/api/:contentId', (req, res, next) => {
+  const contentId = req.params.contentId;
+  if (req.method === 'PUT') {
+    // Check if it's multipart or JSON request
+    const contentType = req.headers['content-type'] || '';
+    if (contentType.includes('multipart/form-data')) {
+      req.url = `/v1/content/${contentId}`; // Multipart route
+    } else {
+      req.url = `/v1/content/${contentId}/json`; // JSON route
+    }
+    return next();
+  }
+  next();
+}, contentRoutes);
+
+// Universal content route handler (handles spaces and different formats)
+app.use('/api/v1/content*', (req, res, next) => {
+  // Debug: Log the incoming URL
+  console.log('Incoming URL:', req.url);
+  console.log('Method:', req.method);
+  console.log('Content-Type:', req.headers['content-type']);
+  
+  // Extract contentId from URL (handle spaces and different formats)
+  const urlParts = req.url.split('/');
+  const contentId = urlParts[urlParts.length - 1];
+  
+  console.log('Extracted contentId:', contentId);
+  
+  if (req.method === 'PUT' && contentId) {
+    const contentType = req.headers['content-type'] || '';
+    if (contentType.includes('multipart/form-data')) {
+      req.url = `/v1/content/${contentId}`; // Multipart route
+      console.log('Redirecting to multipart route:', req.url);
+    } else {
+      req.url = `/v1/content/${contentId}/json`; // JSON route
+      console.log('Redirecting to JSON route:', req.url);
+    }
+    return next();
+  }
+  next();
+}, contentRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {

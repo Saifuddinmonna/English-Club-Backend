@@ -13,6 +13,18 @@ export const imageSchema = new mongoose.Schema({
   caption: { type: String }
 }, { _id: true });
 
+// Define file subdocument schema with Backblaze B2 fields
+const fileSchema = new mongoose.Schema({
+  url: { type: String, required: true }, // File URL
+  title: { type: String, required: true }, // File title/name
+  key: { type: String, required: true }, // Storage key/filename (for deletion)
+  fileId: { type: String }, // Backblaze B2 file ID (for secure access)
+  fileName: { type: String }, // Backblaze B2 file name (for secure access)
+  contentLength: { type: Number }, // File size in bytes
+  contentType: { type: String }, // MIME type
+  uploadTimestamp: { type: Date } // Upload timestamp
+}, { _id: true });
+
 // Define the schema for Content documents
 const contentSchema = new mongoose.Schema({
   // Basic Information
@@ -53,29 +65,11 @@ const contentSchema = new mongoose.Schema({
   isDownloadable: { type: Boolean, default: false }, // Can be downloaded
   isCopyable: { type: Boolean, default: false }, // Can be copied
 
-  // File Upload Section
+  // File Upload Section with Backblaze B2 support
   images: [imageSchema],
-  pdfFiles: [
-    {
-      url: { type: String }, // PDF file URL
-      title: { type: String }, // PDF file title
-      key: { type: String } // Storage key/filename (for deletion)
-    }
-  ],
-  docFiles: [
-    {
-      url: { type: String }, // Document file URL
-      title: { type: String }, // Document file title
-      key: { type: String } // Storage key/filename (for deletion)
-    }
-  ],
-  htmlFiles: [
-    {
-      url: { type: String }, // HTML file URL
-      title: { type: String }, // HTML file title
-      key: { type: String } // Storage key/filename (for deletion)
-    }
-  ],
+  pdfFiles: [fileSchema],
+  docFiles: [fileSchema],
+  htmlFiles: [fileSchema],
 
   // Comments Section
   comments: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Comment' }], // References to comments

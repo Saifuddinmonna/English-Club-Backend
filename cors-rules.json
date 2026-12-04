@@ -1,20 +1,26 @@
-
-
 [
-    {
-      "corsRuleName": "AllowLocalhostAndProd",
-      "allowedOrigins": [
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "https://english-club-backend.onrender.com",
-        "https://englishclub.netlify.app"
-      ],
-      "allowedOperations": [
-        "b2_download_file_by_id",
-        "b2_download_file_by_name"
-      ],
-      "allowedHeaders": ["*"],
-      "exposeHeaders": ["*"],
-      "maxAgeSeconds": 3600
-    }
-  ]
+  {
+    "corsRuleName": "downloadFromMyWebApp",
+    "allowedOrigins": [
+      "http://localhost:3000",
+      "http://localhost:3001",
+      "http://localhost:5000",
+      "https://your-production-domain.com"
+    ],
+    "allowedHeaders": [
+      "Authorization",
+      "Content-Type",
+      "X-Requested-With"
+    ],
+    "allowedOperations": [
+      "b2_download_file_by_name",
+      "b2_download_file_by_id"
+    ],
+    "exposeHeaders": [
+      "Content-Length",
+      "Content-Type",
+      "Content-Disposition"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]
